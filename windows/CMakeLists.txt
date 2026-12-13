@@ -4,7 +4,7 @@ project(ledgr_flutter LANGUAGES CXX)
 
 # The name of the executable created for the application. Change this to change
 # the on-disk name of your application.
-set(BINARY_NAME "ledgr_flutter")
+set(BINARY_NAME "LedgR")
 
 # Explicitly opt in to modern CMake behaviors to avoid warnings with recent
 # versions of CMake.

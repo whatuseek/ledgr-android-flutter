@@ -40,13 +40,15 @@ jobs:
         run: flutter test --no-pub
 
       - name: Build Android Release APK
-        run: flutter build apk --release
+        run: |
+          flutter build apk --release
+          cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/LedgR-Android-v1.0.27.apk
 
       - name: Upload Release APK Artifact
         uses: actions/upload-artifact@v7
         with:
-          name: ledgr-android-release-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+          name: LedgR-Android-v1.0.27
+          path: build/app/outputs/flutter-apk/LedgR-Android-v1.0.27.apk
 
   windows-desktop-phase2:
     needs: android-test-and-apk
@@ -81,5 +83,5 @@ jobs:
       - name: Package Windows Release Artifact
         uses: actions/upload-artifact@v7
         with:
-          name: ledgr-windows-release
+          name: LedgR-Windows-v1.0.27
           path: build/windows/x64/runner/Release/
