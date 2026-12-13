@@ -288,25 +288,128 @@ class _QrCameraScanPage extends StatefulWidget {
 }
 
 class _QrCameraScanPageState extends State<_QrCameraScanPage> {
+  final MobileScannerController _controller = MobileScannerController(
+    detectionSpeed: DetectionSpeed.noDuplicates,
+    facing: CameraFacing.back,
+    formats: const [BarcodeFormat.qrCode],
+  );
   bool _handled = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pasteFromClipboard() async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final text = data?.text?.trim() ?? '';
+    if (!mounted) return;
+    if (text.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Clipboard is empty. Copy the LEDGR-SYNC-V1 code or URL first.')),
+      );
+      return;
+    }
+    _handled = true;
+    Navigator.pop(context, text);
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Scan LedgR Sync QR')),
+      appBar: AppBar(
+        title: const Text('Scan LedgR Sync QR'),
+        actions: [
+          IconButton(
+            tooltip: 'Toggle Flash',
+            icon: const Icon(Icons.flash_on_rounded),
+            onPressed: () => _controller.toggleTorch(),
+          ),
+          IconButton(
+            tooltip: 'Switch Camera',
+            icon: const Icon(Icons.cameraswitch_rounded),
+            onPressed: () => _controller.switchCamera(),
+          ),
+        ],
+      ),
       body: SafeArea(
-        child: MobileScanner(
-          onDetect: (capture) {
-            if (_handled) return;
-            for (final b in capture.barcodes) {
-              final raw = b.rawValue;
-              if (raw != null && raw.trim().isNotEmpty) {
-                _handled = true;
-                Navigator.pop(context, raw.trim());
-                break;
-              }
-            }
-          },
+        child: Column(
+          children: [
+            Expanded(
+              child: MobileScanner(
+                controller: _controller,
+                errorBuilder: (context, error, child) {
+                  final details = error.errorDetails?.message;
+                  return Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.videocam_off_rounded, size: 48, color: Colors.orangeAccent),
+                          const SizedBox(height: 12),
+                          Text(
+                            'Camera unavailable (${error.errorCode.name})',
+                            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+                            textAlign: TextAlign.center,
+                          ),
+                          if (details != null && details.isNotEmpty) ...[
+                            const SizedBox(height: 6),
+                            Text(
+                              details,
+                              style: const TextStyle(fontSize: 12, color: Colors.grey),
+                              textAlign: TextAlign.center,
+                            ),
+                          ],
+                          const SizedBox(height: 16),
+                          Wrap(
+                            spacing: 10,
+                            runSpacing: 10,
+                            alignment: WrapAlignment.center,
+                            children: [
+                              FilledButton.icon(
+                                onPressed: () => _controller.start(),
+                                icon: const Icon(Icons.refresh_rounded, size: 18),
+                                label: const Text('Retry Camera'),
+                              ),
+                              OutlinedButton.icon(
+                                onPressed: _pasteFromClipboard,
+                                icon: const Icon(Icons.content_paste_rounded, size: 18),
+                                label: const Text('Paste Pairing Code'),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+                onDetect: (capture) {
+                  if (_handled) return;
+                  for (final b in capture.barcodes) {
+                    final raw = b.rawValue;
+                    if (raw != null && raw.trim().isNotEmpty) {
+                      _handled = true;
+                      Navigator.pop(context, raw.trim());
+                      break;
+                    }
+                  }
+                },
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              child: SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: _pasteFromClipboard,
+                  icon: const Icon(Icons.content_paste_rounded, size: 18),
+                  label: const Text('Paste LEDGR-SYNC-V1 / URL from Clipboard'),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
