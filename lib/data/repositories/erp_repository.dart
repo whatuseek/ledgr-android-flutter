@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import '../../core/accounting/accounting_engine.dart';
@@ -107,10 +108,17 @@ final erpControllerProvider =
   return ErpController(ref.watch(appDatabaseProvider));
 });
 
-class ErpController extends StateNotifier<ErpAppState> {
+class ErpController extends StateNotifier<ErpAppState>
+    with WidgetsBindingObserver {
   static const Uuid _uuid = Uuid();
   final AppDatabase _database;
   Timer? _undoTicker;
+  Timer? _syncPollTimer;
+  bool _lifecycleObserverAttached = false;
+  bool _isForeground = true;
+  bool _disposed = false;
+  bool _pingInFlight = false;
+  String? _lastKnownVaultUpdatedAt;
   bool _syncInFlight = false;
   bool _syncRequestedWhileBusy = false;
 
@@ -128,13 +136,91 @@ class ErpController extends StateNotifier<ErpAppState> {
             syncPhase: SyncStatusPhase.idle,
           ),
         ) {
+    try {
+      WidgetsBinding.instance.addObserver(this);
+      _lifecycleObserverAttached = true;
+    } on Object catch (_) {
+      // Plain Dart unit tests run without WidgetsFlutterBinding.
+    }
     _bootstrap();
   }
 
   @override
   void dispose() {
+    _disposed = true;
     _undoTicker?.cancel();
+    _syncPollTimer?.cancel();
+    if (_lifecycleObserverAttached) {
+      try {
+        WidgetsBinding.instance.removeObserver(this);
+      } on Object catch (_) {}
+    }
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState appState) {
+    if (_disposed) return;
+    if (appState == AppLifecycleState.resumed) {
+      _isForeground = true;
+      _ensureForegroundSyncTimer();
+      unawaited(_foregroundPingAndAutoPull(forcePullOnVaultChange: true));
+    } else if (appState == AppLifecycleState.paused ||
+        appState == AppLifecycleState.inactive ||
+        appState == AppLifecycleState.hidden ||
+        appState == AppLifecycleState.detached) {
+      _isForeground = false;
+    }
+  }
+
+  void _ensureForegroundSyncTimer() {
+    if (_disposed) return;
+    final cfg = state.db.settings.gmailSync;
+    if (cfg == null || !cfg.enabled || !cfg.autoSync || cfg.webAppUrl.trim().isEmpty) {
+      _syncPollTimer?.cancel();
+      _syncPollTimer = null;
+      return;
+    }
+    if (_syncPollTimer != null && _syncPollTimer!.isActive) return;
+    _syncPollTimer = Timer.periodic(const Duration(seconds: 2), (_) {
+      if (_disposed || !_isForeground) return;
+      unawaited(_foregroundPingAndAutoPull());
+    });
+  }
+
+  Future<void> _foregroundPingAndAutoPull({bool forcePullOnVaultChange = false}) async {
+    if (_disposed || !_isForeground || _pingInFlight || _syncInFlight) return;
+    final cfg = state.db.settings.gmailSync;
+    if (cfg == null || !cfg.enabled || !cfg.autoSync || cfg.webAppUrl.trim().isEmpty) {
+      return;
+    }
+    _pingInFlight = true;
+    try {
+      final res = await CloudBridgeClient.ping(cfg);
+      if (_disposed) return;
+      if (!res.ok) return;
+
+      final knownRef = _lastKnownVaultUpdatedAt ?? cfg.lastSyncedAt;
+      final vaultChanged = res.vaultUpdatedAt != null &&
+          res.vaultUpdatedAt!.isNotEmpty &&
+          (knownRef == null || res.vaultUpdatedAt!.compareTo(knownRef) > 0);
+
+      if (res.pendingFromPeer != state.preLoginPendingFromPeer) {
+        state = state.copyWith(preLoginPendingFromPeer: res.pendingFromPeer);
+      }
+
+      if (res.pendingFromPeer ||
+          state.pendingQueueCount > 0 ||
+          (forcePullOnVaultChange && vaultChanged) ||
+          vaultChanged) {
+        if (res.vaultUpdatedAt != null) {
+          _lastKnownVaultUpdatedAt = res.vaultUpdatedAt;
+        }
+        await drainSyncQueue();
+      }
+    } finally {
+      _pingInFlight = false;
+    }
   }
 
   Future<void> _bootstrap() async {
@@ -147,6 +233,8 @@ class ErpController extends StateNotifier<ErpAppState> {
               .id)
           : 'LED-01';
 
+      if (_disposed) return;
+      _lastKnownVaultUpdatedAt = loaded.settings.gmailSync?.lastSyncedAt;
       state = state.copyWith(
         loading: false,
         db: loaded,
@@ -156,13 +244,16 @@ class ErpController extends StateNotifier<ErpAppState> {
       );
 
       if (loaded.settings.gmailSync?.enabled == true) {
-        unawaited(pingCloudBridge(silent: true));
+        _ensureForegroundSyncTimer();
+        unawaited(_foregroundPingAndAutoPull(forcePullOnVaultChange: true));
       }
       if (pending > 0 && loaded.settings.gmailSync?.enabled == true) {
         unawaited(drainSyncQueue());
       }
     } catch (_) {
-      state = state.copyWith(loading: false);
+      if (!_disposed) {
+        state = state.copyWith(loading: false);
+      }
     }
   }
 
@@ -1027,6 +1118,7 @@ class ErpController extends StateNotifier<ErpAppState> {
     );
     state = state.copyWith(db: nextDb);
     await _database.replaceFullState(nextDb);
+    _ensureForegroundSyncTimer();
   }
 
   Future<PairingQrPayload?> applyScannedPairingQr(String rawQr) async {
@@ -1187,12 +1279,17 @@ class ErpController extends StateNotifier<ErpAppState> {
             lastSyncedAt: outcome.syncedAt,
             lastSyncSummary: outcome.message,
           );
+          _lastKnownVaultUpdatedAt = outcome.vaultUpdatedAt ?? outcome.syncedAt;
           final finalDb = merged.copyWith(
             settings: merged.settings.copyWith(gmailSync: updatedCfg),
           );
           await _database.replaceFullState(finalDb);
+          final activeExists = finalDb.ledgers.any((l) => l.id == state.activeLedgerId);
           state = state.copyWith(
             db: finalDb,
+            activeLedgerId: activeExists
+                ? state.activeLedgerId
+                : (finalDb.ledgers.isNotEmpty ? finalDb.ledgers.first.id : 'LED-01'),
             pendingQueueCount: 0,
             syncPhase: SyncStatusPhase.synced,
             lastSyncMessage: outcome.message,
@@ -1244,10 +1341,12 @@ class ErpController extends StateNotifier<ErpAppState> {
         lastSyncedAt: outcome.syncedAt,
         lastSyncSummary: outcome.message,
       );
+      _lastKnownVaultUpdatedAt = outcome.vaultUpdatedAt ?? outcome.syncedAt;
       final nextDb = merged.copyWith(
         settings: merged.settings.copyWith(gmailSync: updatedCfg),
       );
       await _database.replaceFullState(nextDb);
+      _ensureForegroundSyncTimer();
       final activeExists = nextDb.ledgers.any((l) => l.id == state.activeLedgerId);
       state = state.copyWith(
         db: nextDb,

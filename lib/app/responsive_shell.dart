@@ -19,7 +19,43 @@ class ResponsiveShell extends ConsumerStatefulWidget {
 }
 
 class _ResponsiveShellState extends ConsumerState<ResponsiveShell> {
-  int _tabIndex = 0; // 0: Hub, 1: Ledger, 2: + Entry, 3: More
+  int _tabIndex = 0; // 0: Ledgers, 1: Books, 2: + Entry, 3: Sync & Tools
+  bool _lockDialogOpen = false;
+
+  Future<void> _handleBackPressed() async {
+    if (_tabIndex != 0) {
+      setState(() => _tabIndex = 0);
+      return;
+    }
+    if (_lockDialogOpen || !mounted) return;
+    _lockDialogOpen = true;
+    try {
+      final shouldLock = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Return to Login?'),
+          content: const Text(
+            'Lock the current vault session and return to the Login screen?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Stay'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Lock & Return'),
+            ),
+          ],
+        ),
+      );
+      if (shouldLock == true && mounted) {
+        ref.read(erpControllerProvider.notifier).logout();
+      }
+    } finally {
+      _lockDialogOpen = false;
+    }
+  }
 
   void _openExportSheet() {
     showModalBottomSheet<void>(
@@ -95,20 +131,24 @@ class _ResponsiveShellState extends ConsumerState<ResponsiveShell> {
                           onDestinationSelected: (idx) => setState(() => _tabIndex = idx),
                           destinations: const [
                             NavigationRailDestination(
-                              icon: Icon(Icons.grid_view_rounded),
-                              label: Text('Hub'),
+                              icon: Icon(Icons.dashboard_outlined),
+                              selectedIcon: Icon(Icons.dashboard_rounded),
+                              label: Text('Ledgers'),
                             ),
                             NavigationRailDestination(
-                              icon: Icon(Icons.menu_book_rounded),
-                              label: Text('Ledger'),
+                              icon: Icon(Icons.menu_book_outlined),
+                              selectedIcon: Icon(Icons.menu_book_rounded),
+                              label: Text('Books'),
                             ),
                             NavigationRailDestination(
                               icon: Icon(Icons.add_circle_outline_rounded),
+                              selectedIcon: Icon(Icons.add_circle_rounded),
                               label: Text('+ Entry'),
                             ),
                             NavigationRailDestination(
-                              icon: Icon(Icons.tune_rounded),
-                              label: Text('More'),
+                              icon: Icon(Icons.cloud_sync_outlined),
+                              selectedIcon: Icon(Icons.cloud_sync_rounded),
+                              label: Text('Sync & Tools'),
                             ),
                           ],
                         ),
@@ -141,9 +181,18 @@ class _ResponsiveShellState extends ConsumerState<ResponsiveShell> {
             ),
     );
 
-    if (!isDesktop) return shell;
+    final guardedShell = PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) return;
+        _handleBackPressed();
+      },
+      child: shell,
+    );
 
-    // Desktop keyboard shortcuts (Alt+N -> Quick Entry, Ctrl+E -> Export, Alt+H -> Hub, Alt+L -> Ledger)
+    if (!isDesktop) return guardedShell;
+
+    // Desktop keyboard shortcuts (Alt+N -> Quick Entry, Ctrl+E -> Export, Alt+H -> Ledgers, Alt+L -> Books)
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.keyN, alt: true): () =>
@@ -154,7 +203,7 @@ class _ResponsiveShellState extends ConsumerState<ResponsiveShell> {
             setState(() => _tabIndex = 1),
         const SingleActivator(LogicalKeyboardKey.keyE, control: true): _openExportSheet,
       },
-      child: Focus(autofocus: true, child: shell),
+      child: Focus(autofocus: true, child: guardedShell),
     );
   }
 }

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/theme.dart';
@@ -66,18 +67,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           children: [
             // Full-bleed non-interactive FlatAtlasWorldMap ambient layer
             Positioned.fill(
-              child: SafeArea(
-                child: IgnorePointer(
-                  child: Opacity(
-                    opacity: isDark ? 0.55 : 0.75,
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: 40, bottom: 20),
-                      child: FlatAtlasWorldMap(
-                        now: _now,
-                        isDark: isDark,
-                        hubs: atlasHubs,
-                      ),
-                    ),
+              child: IgnorePointer(
+                child: Opacity(
+                  opacity: isDark ? 0.85 : 0.90,
+                  child: FlatAtlasWorldMap(
+                    now: _now,
+                    isDark: isDark,
+                    hubs: atlasHubs,
                   ),
                 ),
               ),
@@ -101,32 +97,47 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         children: [
                           Row(
                             children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                                decoration: BoxDecoration(
-                                  color: (isDark ? LedgRColors.darkSurface : LedgRColors.lightSurface),
-                                  borderRadius: BorderRadius.circular(20),
-                                  border: Border.all(
-                                    color: (isDark ? LedgRColors.darkBorder : LedgRColors.lightBorder),
-                                  ),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    const Icon(
-                                      Icons.verified_user_rounded,
-                                      size: 14,
-                                      color: LedgRColors.cobalt,
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(20),
+                                child: BackdropFilter(
+                                  filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 11,
+                                      vertical: 6,
                                     ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      appState.db.settings.companyName,
-                                      style: const TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w700,
+                                    decoration: BoxDecoration(
+                                      color: isDark
+                                          ? const Color(0xFF0F172A).withValues(alpha: 0.28)
+                                          : Colors.white.withValues(alpha: 0.26),
+                                      borderRadius: BorderRadius.circular(20),
+                                      border: Border.all(
+                                        color: isDark
+                                            ? Colors.white.withValues(alpha: 0.18)
+                                            : Colors.white.withValues(alpha: 0.65),
                                       ),
                                     ),
-                                  ],
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          Icons.verified_user_rounded,
+                                          size: 14,
+                                          color: isDark
+                                              ? LedgRColors.cobaltBright
+                                              : LedgRColors.cobalt,
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Text(
+                                          appState.db.settings.companyName,
+                                          style: const TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
                                 ),
                               ),
                               const Spacer(),
@@ -156,12 +167,57 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                     ],
                                   ),
                                 ),
-                              IconButton.filledTonal(
-                                onPressed: () =>
-                                    ref.read(erpControllerProvider.notifier).toggleTheme(),
-                                icon: Icon(
-                                  isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
-                                  size: 18,
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(20),
+                                child: BackdropFilter(
+                                  filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                                  child: Material(
+                                    color: isDark
+                                        ? const Color(0xFF0F172A).withValues(alpha: 0.30)
+                                        : Colors.white.withValues(alpha: 0.28),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(20),
+                                      side: BorderSide(
+                                        color: isDark
+                                            ? Colors.white.withValues(alpha: 0.20)
+                                            : Colors.white.withValues(alpha: 0.68),
+                                      ),
+                                    ),
+                                    child: InkWell(
+                                      borderRadius: BorderRadius.circular(20),
+                                      onTap: () => ref
+                                          .read(erpControllerProvider.notifier)
+                                          .toggleTheme(),
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 6,
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Icon(
+                                              isDark
+                                                  ? Icons.light_mode_rounded
+                                                  : Icons.dark_mode_rounded,
+                                              size: 16,
+                                              color: isDark
+                                                  ? LedgRColors.cobaltBright
+                                                  : LedgRColors.cobalt,
+                                            ),
+                                            const SizedBox(width: 4),
+                                            Text(
+                                              isDark ? 'Light' : 'Dark',
+                                              style: const TextStyle(
+                                                fontSize: 11.5,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
                                 ),
                               ),
                             ],
@@ -175,6 +231,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                   child: LiveSolarClockCard(
                                     solar: solar,
                                     capitals: capitals,
+                                    crystal: true,
                                   ),
                                 ),
                                 const SizedBox(width: 16),
@@ -182,7 +239,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               ],
                             )
                           else ...[
-                            LiveSolarClockCard(solar: solar, capitals: capitals),
+                            LiveSolarClockCard(
+                              solar: solar,
+                              capitals: capitals,
+                              crystal: true,
+                            ),
                             const SizedBox(height: 14),
                             _buildLoginCard(context, appState),
                           ],
@@ -200,7 +261,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   Widget _buildLoginCard(BuildContext context, ErpAppState appState) {
+    final isDark = appState.db.settings.isDark;
+    final primaryBlue = isDark ? LedgRColors.cobaltBright : LedgRColors.cobalt;
+
     return LedgRGlassCard(
+      crystal: true,
       padding: const EdgeInsets.all(18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -274,6 +339,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             textInputAction: TextInputAction.done,
             onSubmitted: (_) => _attemptLogin(),
             decoration: InputDecoration(
+              filled: true,
+              fillColor: isDark
+                  ? Colors.white.withValues(alpha: 0.08)
+                  : Colors.white.withValues(alpha: 0.36),
               labelText: 'Security PIN',
               hintText: _role == UserRole.admin ? 'Default PIN: 1234' : 'Default PIN: 0000',
               prefixIcon: const Icon(Icons.pin_rounded),
@@ -283,7 +352,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           const SizedBox(height: 14),
           FilledButton.icon(
             style: FilledButton.styleFrom(
-              backgroundColor: LedgRColors.cobalt,
+              backgroundColor: primaryBlue,
+              foregroundColor: Colors.white,
               padding: const EdgeInsets.symmetric(vertical: 14),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             ),
@@ -297,6 +367,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           const SizedBox(height: 8),
           OutlinedButton.icon(
             style: OutlinedButton.styleFrom(
+              backgroundColor: isDark
+                  ? Colors.white.withValues(alpha: 0.06)
+                  : Colors.white.withValues(alpha: 0.24),
               padding: const EdgeInsets.symmetric(vertical: 11),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             ),

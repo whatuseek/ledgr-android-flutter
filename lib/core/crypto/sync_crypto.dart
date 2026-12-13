@@ -1,8 +1,9 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:isolate';
 import 'dart:math';
-import 'dart:typed_data';
 import 'package:cryptography/cryptography.dart';
+import 'package:flutter/services.dart';
 import '../models/erp_models.dart';
 
 class EncryptedSyncEnvelope {
@@ -60,6 +61,8 @@ class EncryptedSyncEnvelope {
 class SyncCrypto {
   SyncCrypto._();
 
+  static const MethodChannel _nativeChannel = MethodChannel('com.ledgr.erp/crypto');
+
   static const int pbkdf2Iterations = 100000;
   static const int saltBytesLength = 16;
   static const int ivBytesLength = 12;
@@ -105,16 +108,51 @@ class SyncCrypto {
     required String exportedAt,
     bool runInIsolate = true,
   }) async {
-    Future<EncryptedSyncEnvelope> task() async {
-      final salt = _randomBytes(saltBytesLength);
-      final iv = _randomBytes(ivBytesLength);
-      final envelopeIdBytes = _randomBytes(8);
-      final envelopeId =
-          envelopeIdBytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+    final salt = _randomBytes(saltBytesLength);
+    final iv = _randomBytes(ivBytesLength);
+    final envelopeIdBytes = _randomBytes(8);
+    final envelopeId =
+        envelopeIdBytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+    final clearBytes = Uint8List.fromList(utf8.encode(plaintextJson));
 
+    // Fast path on Android: hardware/Conscrypt C implementation via SecretKeyFactory + AES/GCM/NoPadding (<50ms)
+    if (Platform.isAndroid) {
+      try {
+        final combined = await _nativeChannel.invokeMethod<Uint8List>(
+          'encryptAesGcm',
+          <String, dynamic>{
+            'passphrase': passphrase,
+            'plainBytes': clearBytes,
+            'salt': salt,
+            'iv': iv,
+            'iterations': pbkdf2Iterations,
+          },
+        );
+        if (combined != null && combined.isNotEmpty) {
+          return EncryptedSyncEnvelope(
+            v: 1,
+            alg: 'AES-256-GCM',
+            envelopeId: envelopeId,
+            salt: base64Encode(salt),
+            iv: base64Encode(iv),
+            ciphertext: base64Encode(combined),
+            senderRole: senderRole,
+            senderDeviceId: senderDeviceId,
+            exportedAt: exportedAt,
+          );
+        }
+      } on MissingPluginException {
+        // Unit test or headless engine fallback to pure Dart below.
+      } on PlatformException catch (e) {
+        if (e.code != 'UNSUPPORTED_ALG') {
+          throw FormatException(e.message ?? 'Native encryption failed.');
+        }
+      }
+    }
+
+    Future<EncryptedSyncEnvelope> task() async {
       final secretKey = await _deriveAesKey(passphrase, salt);
       final cipher = AesGcm.with256bits();
-      final clearBytes = utf8.encode(plaintextJson);
 
       final secretBox = await cipher.encrypt(
         clearBytes,
@@ -155,18 +193,43 @@ class SyncCrypto {
     String passphrase, {
     bool runInIsolate = true,
   }) async {
+    if (envelope.v != 1 || envelope.alg != 'AES-256-GCM') {
+      throw const FormatException('Unsupported encrypted envelope version or algorithm.');
+    }
+    final salt = base64Decode(envelope.salt);
+    final iv = base64Decode(envelope.iv);
+    final combined = base64Decode(envelope.ciphertext);
+
+    if (combined.length < macBytesLength) {
+      throw const FormatException('Encrypted payload is truncated.');
+    }
+
+    // Fast path on Android: hardware/Conscrypt C implementation via SecretKeyFactory + AES/GCM/NoPadding (<50ms)
+    if (Platform.isAndroid) {
+      try {
+        final plainBytes = await _nativeChannel.invokeMethod<Uint8List>(
+          'decryptAesGcm',
+          <String, dynamic>{
+            'passphrase': passphrase,
+            'combined': combined,
+            'salt': salt,
+            'iv': iv,
+            'iterations': pbkdf2Iterations,
+          },
+        );
+        if (plainBytes != null) {
+          return utf8.decode(plainBytes);
+        }
+      } on MissingPluginException {
+        // Unit test or headless engine fallback to pure Dart below.
+      } on PlatformException catch (e) {
+        if (e.code != 'UNSUPPORTED_ALG') {
+          throw FormatException(e.message ?? 'Decryption failed (check passphrase).');
+        }
+      }
+    }
+
     Future<String> task() async {
-      if (envelope.v != 1 || envelope.alg != 'AES-256-GCM') {
-        throw const FormatException('Unsupported encrypted envelope version or algorithm.');
-      }
-      final salt = base64Decode(envelope.salt);
-      final iv = base64Decode(envelope.iv);
-      final combined = base64Decode(envelope.ciphertext);
-
-      if (combined.length < macBytesLength) {
-        throw const FormatException('Encrypted payload is truncated.');
-      }
-
       final splitIdx = combined.length - macBytesLength;
       final cipherBytes = combined.sublist(0, splitIdx);
       final macBytes = combined.sublist(splitIdx);

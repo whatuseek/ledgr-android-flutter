@@ -84,17 +84,25 @@ class _WorldAtlasPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
 
-    // Map 1000 x 416 crop (y: 28..444) cleanly onto widget bounds
+    // Panoramic 1000 x 416 crop (y: 28..444) preserving world proportions cleanly
+    // across both portrait phones and widescreen desktop viewports.
     const viewY = 28.0;
     const viewH = 416.0;
+    final isPortrait = size.height > size.width;
     final sx = size.width / 1000.0;
-    final sy = size.height / viewH;
+    final rawSy = size.height / viewH;
+    final sy = isPortrait
+        ? math.min(rawSy, sx * 1.65)
+        : math.max(sx, math.min(rawSy, sx * 1.15));
+    final drawnHeight = viewH * sy;
+    final offsetY = ((size.height - drawnHeight) * 0.42).clamp(0.0, size.height);
 
-    Offset mapPt(double x, double y) => Offset(x * sx, (y - viewY) * sy);
+    Offset mapPt(double x, double y) => Offset(x * sx, offsetY + (y - viewY) * sy);
 
     // Subtle longitude/latitude graticule
     final gridPaint = Paint()
-      ..color = (isDark ? Colors.white : const Color(0xFF1E3A8A)).withValues(alpha: 0.05)
+      ..color = (isDark ? Colors.white : const Color(0xFF1E3A8A))
+          .withValues(alpha: isDark ? 0.06 : 0.07)
       ..strokeWidth = 0.8;
     for (var lon = -150; lon <= 150; lon += 30) {
       final p1 = WorldTimeEngine.projectLatLon(80, lon.toDouble());
@@ -110,13 +118,13 @@ class _WorldAtlasPainter extends CustomPainter {
     // Landmass polygons
     final fillPaint = Paint()
       ..color = isDark
-          ? const Color(0xFF1E293B).withValues(alpha: 0.72)
-          : const Color(0xFFCBD5E1).withValues(alpha: 0.55)
+          ? const Color(0xFF1E293B).withValues(alpha: 0.78)
+          : const Color(0xFF94A3B8).withValues(alpha: 0.34)
       ..style = PaintingStyle.fill;
     final strokePaint = Paint()
       ..color = isDark
-          ? const Color(0xFF475569).withValues(alpha: 0.45)
-          : const Color(0xFF94A3B8).withValues(alpha: 0.65)
+          ? const Color(0xFF475569).withValues(alpha: 0.55)
+          : const Color(0xFF64748B).withValues(alpha: 0.52)
       ..strokeWidth = 0.9
       ..style = PaintingStyle.stroke;
 
@@ -141,7 +149,7 @@ class _WorldAtlasPainter extends CustomPainter {
     final sunGlow = Paint()
       ..shader = RadialGradient(
         colors: [
-          const Color(0xFFFBBF24).withValues(alpha: isDark ? 0.16 : 0.22),
+          const Color(0xFFFBBF24).withValues(alpha: isDark ? 0.22 : 0.28),
           Colors.transparent,
         ],
       ).createShader(Rect.fromCircle(center: subSolarMapped, radius: size.width * 0.28));
@@ -173,7 +181,65 @@ class _WorldAtlasPainter extends CustomPainter {
       );
     }
 
-    // Hub markers
+    // Curved airline / sync network route arcs connecting global financial hubs
+    final hubByCode = <String, Offset>{
+      for (final c in hubs) c.hub.code: mapPt(c.svgX, c.svgY),
+    };
+    const routePairs = [
+      ('CAD', 'USD'),
+      ('USD', 'BRL'),
+      ('USD', 'GBP'),
+      ('GBP', 'EUR'),
+      ('USD', 'EUR'),
+      ('EUR', 'AED'),
+      ('AED', 'IND'),
+      ('IND', 'THB'),
+      ('THB', 'SGD'),
+      ('SGD', 'JPY'),
+      ('THB', 'AUD'),
+      ('AUD', 'NZD'),
+    ];
+
+    final routeBaseColor = isDark ? LedgRColors.cobaltBright : LedgRColors.cobalt;
+    final routeGlowPaint = Paint()
+      ..color = routeBaseColor.withValues(alpha: isDark ? 0.18 : 0.14)
+      ..strokeWidth = 2.6
+      ..style = PaintingStyle.stroke;
+    final routeDashPaint = Paint()
+      ..color = routeBaseColor.withValues(alpha: isDark ? 0.65 : 0.52)
+      ..strokeWidth = 1.25
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+
+    for (final (fromCode, toCode) in routePairs) {
+      final a = hubByCode[fromCode];
+      final b = hubByCode[toCode];
+      if (a == null || b == null) continue;
+
+      final mid = Offset((a.dx + b.dx) / 2, (a.dy + b.dy) / 2);
+      final chord = (b - a).distance;
+      final ctrl = Offset(mid.dx, mid.dy - chord * 0.22);
+
+      final arc = Path()
+        ..moveTo(a.dx, a.dy)
+        ..quadraticBezierTo(ctrl.dx, ctrl.dy, b.dx, b.dy);
+
+      canvas.drawPath(arc, routeGlowPaint);
+
+      // Dashed airline arc
+      for (final metric in arc.computeMetrics()) {
+        var dist = 0.0;
+        const dash = 5.0;
+        const gap = 4.0;
+        while (dist < metric.length) {
+          final end = math.min(dist + dash, metric.length);
+          canvas.drawPath(metric.extractPath(dist, end), routeDashPaint);
+          dist += dash + gap;
+        }
+      }
+    }
+
+    // Hub markers & subtle city codes
     for (final c in hubs) {
       final p = mapPt(c.svgX, c.svgY);
       final pinColor = switch (c.solarPhase) {
@@ -185,14 +251,30 @@ class _WorldAtlasPainter extends CustomPainter {
 
       canvas.drawCircle(
         p,
-        c.hub.primary ? 7.5 : 5.5,
-        Paint()..color = pinColor.withValues(alpha: 0.25),
+        c.hub.primary ? 8.5 : 5.5,
+        Paint()..color = pinColor.withValues(alpha: 0.28),
       );
       canvas.drawCircle(
         p,
-        c.hub.primary ? 4.0 : 3.0,
+        c.hub.primary ? 4.2 : 3.0,
         Paint()..color = pinColor,
       );
+
+      if (c.hub.primary || size.width >= 600) {
+        final tp = TextPainter(
+          text: TextSpan(
+            text: c.hub.code,
+            style: TextStyle(
+              fontSize: 8.5,
+              fontWeight: FontWeight.w800,
+              color: (isDark ? Colors.white : const Color(0xFF1E293B))
+                  .withValues(alpha: 0.72),
+            ),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        tp.paint(canvas, Offset(p.dx + 6, p.dy - tp.height / 2));
+      }
     }
   }
 

@@ -1,3 +1,4 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 
 class LedgRColors {
@@ -41,6 +42,7 @@ class LedgRTheme {
     final text = isDark ? LedgRColors.darkText : LedgRColors.lightText;
     final muted = isDark ? LedgRColors.darkMuted : LedgRColors.lightMuted;
     final border = isDark ? LedgRColors.darkBorder : LedgRColors.lightBorder;
+    final primary = isDark ? LedgRColors.cobaltBright : LedgRColors.cobalt;
 
     return ThemeData(
       useMaterial3: true,
@@ -48,14 +50,73 @@ class LedgRTheme {
       scaffoldBackgroundColor: bg,
       colorScheme: ColorScheme(
         brightness: isDark ? Brightness.dark : Brightness.light,
-        primary: isDark ? LedgRColors.cobaltBright : LedgRColors.cobalt,
+        primary: primary,
         onPrimary: Colors.white,
-        secondary: isDark ? LedgRColors.emeraldDark : LedgRColors.emerald,
+        primaryContainer: isDark ? const Color(0xFF1E3A8A) : const Color(0xFFDBEAFE),
+        onPrimaryContainer: isDark ? const Color(0xFFDBEAFE) : const Color(0xFF1E3A8A),
+        secondary: primary,
         onSecondary: Colors.white,
+        secondaryContainer: isDark ? const Color(0x331E293B) : const Color(0x52FFFFFF),
+        onSecondaryContainer: text,
+        surfaceContainerHighest: isDark ? const Color(0xFF1E293B) : const Color(0xFFE2E8F0),
         error: isDark ? LedgRColors.crimsonDark : LedgRColors.crimson,
         onError: Colors.white,
         surface: surface,
         onSurface: text,
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: primary,
+          foregroundColor: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: text,
+          side: BorderSide(color: border.withValues(alpha: isDark ? 0.7 : 0.85)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(foregroundColor: primary),
+      ),
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: ButtonStyle(
+          backgroundColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.selected)) {
+              return primary;
+            }
+            return isDark
+                ? Colors.white.withValues(alpha: 0.08)
+                : Colors.white.withValues(alpha: 0.36);
+          }),
+          foregroundColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.selected)) {
+              return Colors.white;
+            }
+            return text;
+          }),
+          iconColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.selected)) {
+              return Colors.white;
+            }
+            return muted;
+          }),
+          side: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.selected)) {
+              return BorderSide(color: primary, width: 1.2);
+            }
+            return BorderSide(
+              color: isDark
+                  ? Colors.white.withValues(alpha: 0.2)
+                  : border.withValues(alpha: 0.75),
+            );
+          }),
+          shape: WidgetStatePropertyAll(
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+        ),
       ),
       cardTheme: CardThemeData(
         color: isDark ? LedgRColors.darkSurface : LedgRColors.lightSurface,
@@ -141,6 +202,8 @@ class LedgRGlassCard extends StatelessWidget {
   final EdgeInsetsGeometry? margin;
   final VoidCallback? onTap;
   final Color? borderColor;
+  final bool crystal;
+  final double? blurSigma;
 
   const LedgRGlassCard({
     super.key,
@@ -149,46 +212,85 @@ class LedgRGlassCard extends StatelessWidget {
     this.margin,
     this.onTap,
     this.borderColor,
+    this.crystal = false,
+    this.blurSigma,
   });
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final cardColor = isDark ? LedgRColors.darkSurface : LedgRColors.lightSurface;
+    final cardColor = crystal
+        ? (isDark
+            ? const Color(0xFF0F172A).withValues(alpha: 0.24)
+            : Colors.white.withValues(alpha: 0.24))
+        : (isDark ? LedgRColors.darkSurface : LedgRColors.lightSurface);
     final border = borderColor ??
-        (isDark
-            ? LedgRColors.darkBorder.withValues(alpha: 0.75)
-            : LedgRColors.lightBorder.withValues(alpha: 0.8));
+        (crystal
+            ? (isDark
+                ? Colors.white.withValues(alpha: 0.18)
+                : Colors.white.withValues(alpha: 0.65))
+            : (isDark
+                ? LedgRColors.darkBorder.withValues(alpha: 0.75)
+                : LedgRColors.lightBorder.withValues(alpha: 0.8)));
 
-    final inner = Container(
-      margin: margin,
-      decoration: BoxDecoration(
-        color: cardColor,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: border),
-        boxShadow: [
-          BoxShadow(
-            color: (isDark ? Colors.black : const Color(0xFF0F172A))
-                .withValues(alpha: isDark ? 0.28 : 0.05),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: Material(
-        type: MaterialType.transparency,
-        borderRadius: BorderRadius.circular(16),
-        clipBehavior: Clip.antiAlias,
-        child: onTap != null
-            ? InkWell(
-                borderRadius: BorderRadius.circular(16),
-                onTap: onTap,
-                child: Padding(padding: padding, child: child),
-              )
-            : Padding(padding: padding, child: child),
-      ),
+    final content = Material(
+      type: MaterialType.transparency,
+      borderRadius: BorderRadius.circular(16),
+      clipBehavior: Clip.antiAlias,
+      child: onTap != null
+          ? InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: onTap,
+              child: Padding(padding: padding, child: child),
+            )
+          : Padding(padding: padding, child: child),
     );
 
-    return inner;
+    final decoration = BoxDecoration(
+      color: cardColor,
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: border),
+      boxShadow: [
+        BoxShadow(
+          color: (isDark ? Colors.black : const Color(0xFF0F172A))
+              .withValues(alpha: crystal ? (isDark ? 0.22 : 0.08) : (isDark ? 0.28 : 0.05)),
+          blurRadius: crystal ? 22 : 16,
+          offset: const Offset(0, 8),
+        ),
+      ],
+    );
+
+    if (crystal) {
+      return Container(
+        margin: margin,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: decoration.boxShadow,
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(16),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(
+              sigmaX: blurSigma ?? 14,
+              sigmaY: blurSigma ?? 14,
+            ),
+            child: Container(
+              decoration: BoxDecoration(
+                color: cardColor,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: border),
+              ),
+              child: content,
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      margin: margin,
+      decoration: decoration,
+      child: content,
+    );
   }
 }

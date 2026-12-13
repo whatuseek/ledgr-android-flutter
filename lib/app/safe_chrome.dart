@@ -258,13 +258,29 @@ class LedgRSafeBottomNavBar extends StatelessWidget {
     final bg = isDark ? const Color(0xFF0F172A) : Colors.white;
     final border = isDark ? LedgRColors.darkBorder : LedgRColors.lightBorder;
     final inactive = isDark ? LedgRColors.darkMuted : LedgRColors.lightMuted;
-    const active = LedgRColors.cobalt;
+    final active = isDark ? LedgRColors.cobaltBright : LedgRColors.cobalt;
 
     final items = const [
-      (icon: Icons.grid_view_rounded, label: 'Hub'),
-      (icon: Icons.menu_book_rounded, label: 'Ledger'),
-      (icon: Icons.add_circle_rounded, label: '+ Entry'),
-      (icon: Icons.tune_rounded, label: 'More'),
+      (
+        icon: Icons.dashboard_outlined,
+        activeIcon: Icons.dashboard_rounded,
+        label: 'Ledgers',
+      ),
+      (
+        icon: Icons.menu_book_outlined,
+        activeIcon: Icons.menu_book_rounded,
+        label: 'Books',
+      ),
+      (
+        icon: Icons.add_circle_outline_rounded,
+        activeIcon: Icons.add_circle_rounded,
+        label: '+ Entry',
+      ),
+      (
+        icon: Icons.cloud_sync_outlined,
+        activeIcon: Icons.cloud_sync_rounded,
+        label: 'Sync & Tools',
+      ),
     ];
 
     return Container(
@@ -283,7 +299,7 @@ class LedgRSafeBottomNavBar extends StatelessWidget {
         top: false,
         bottom: true,
         child: SizedBox(
-          height: 62,
+          height: 64,
           child: Row(
             children: List.generate(items.length, (idx) {
               final item = items[idx];
@@ -295,34 +311,39 @@ class LedgRSafeBottomNavBar extends StatelessWidget {
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      if (isEntry)
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: selected
-                                ? active
-                                : active.withValues(alpha: 0.14),
-                            borderRadius: BorderRadius.circular(18),
-                          ),
-                          child: Icon(
-                            item.icon,
-                            size: 22,
-                            color: selected ? Colors.white : active,
-                          ),
-                        )
-                      else
-                        Icon(
-                          item.icon,
-                          size: 22,
-                          color: selected ? active : inactive,
+                      AnimatedContainer(
+                        duration: const Duration(milliseconds: 160),
+                        padding: EdgeInsets.symmetric(
+                          horizontal: isEntry || selected ? 14 : 8,
+                          vertical: 4,
                         ),
+                        decoration: BoxDecoration(
+                          color: isEntry
+                              ? (selected ? active : active.withValues(alpha: 0.14))
+                              : (selected
+                                  ? active.withValues(alpha: isDark ? 0.22 : 0.13)
+                                  : Colors.transparent),
+                          borderRadius: BorderRadius.circular(18),
+                          border: selected && !isEntry
+                              ? Border.all(color: active.withValues(alpha: 0.35))
+                              : null,
+                        ),
+                        child: Icon(
+                          selected ? item.activeIcon : item.icon,
+                          size: 21,
+                          color: isEntry
+                              ? (selected ? Colors.white : active)
+                              : (selected ? active : inactive),
+                        ),
+                      ),
                       const SizedBox(height: 2),
                       Text(
                         item.label,
                         maxLines: 1,
+                        softWrap: false,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 11,
+                          fontSize: 10.5,
                           fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
                           color: selected ? active : inactive,
                         ),

@@ -105,7 +105,7 @@ class MoreSyncTab extends ConsumerWidget {
               ),
               const Divider(height: 1),
               ListTile(
-                leading: const Icon(Icons.download_for_offline_rounded, color: LedgRColors.emerald),
+                leading: const Icon(Icons.download_for_offline_rounded, color: LedgRColors.cobalt),
                 title: const Text('Export Center (Excel / PDF / CSV / JSON)'),
                 subtitle: const Text('Master Workbook & Executive A4 Reports'),
                 trailing: const Icon(Icons.chevron_right_rounded),

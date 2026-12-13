@@ -60,22 +60,34 @@ void main() {
     await tester.pumpAndSettle();
 
     // Verify 4 bottom tabs are rendered without overflow
-    expect(find.text('Hub'), findsOneWidget);
-    expect(find.text('Ledger'), findsOneWidget);
+    expect(find.text('Ledgers'), findsOneWidget);
+    expect(find.text('Books'), findsOneWidget);
     expect(find.text('+ Entry'), findsOneWidget);
-    expect(find.text('More'), findsOneWidget);
+    expect(find.text('Sync & Tools'), findsOneWidget);
 
     // Switch to Quick Entry tab with active 300px keyboard inset
     await tester.tap(find.text('+ Entry'));
     await tester.pumpAndSettle();
     expect(find.text('Save Voucher (0ms Offline + Sync)'), findsOneWidget);
 
-    // Switch to Ledger tab and More tab
-    await tester.tap(find.text('Ledger'));
+    // Switch to Books tab and Sync & Tools tab
+    await tester.tap(find.text('Books'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('More'));
+    await tester.tap(find.text('Sync & Tools'));
     await tester.pumpAndSettle();
     expect(find.text('Export Center (Excel / PDF / CSV / JSON)'), findsOneWidget);
+
+    // Verify Android Back (PopScope) returns from non-Hub tab to Tab 0 (Ledgers) first
+    await Navigator.of(tester.element(find.byType(ResponsiveShell))).maybePop();
+    await tester.pumpAndSettle();
+    expect(find.text('Ledger Hub'), findsOneWidget);
+
+    // Pressing Back on Tab 0 shows confirmation dialog to lock & return to login
+    await Navigator.of(tester.element(find.byType(ResponsiveShell))).maybePop();
+    await tester.pumpAndSettle();
+    expect(find.text('Return to Login?'), findsOneWidget);
+    await tester.tap(find.text('Stay'));
+    await tester.pumpAndSettle();
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.runAsync(() async {

@@ -70,7 +70,7 @@ class RecycleBinSheet extends ConsumerWidget {
                                   onPressed: () => ref
                                       .read(erpControllerProvider.notifier)
                                       .restoreVoucher(v.id),
-                                  icon: const Icon(Icons.restore_rounded, color: LedgRColors.emerald),
+                                  icon: const Icon(Icons.restore_rounded, color: LedgRColors.cobalt),
                                 ),
                                 IconButton(
                                   tooltip: 'Purge Forever',

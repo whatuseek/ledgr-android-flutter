@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -192,7 +193,7 @@ class _CloudSyncSheetState extends ConsumerState<CloudSyncSheet> {
                     label: const Text('Test Link'),
                   ),
                   FilledButton.icon(
-                    style: FilledButton.styleFrom(backgroundColor: LedgRColors.emerald),
+                    style: FilledButton.styleFrom(backgroundColor: LedgRColors.cobalt),
                     onPressed: _busy
                         ? null
                         : () async {
@@ -288,17 +289,133 @@ class _QrCameraScanPage extends StatefulWidget {
 }
 
 class _QrCameraScanPageState extends State<_QrCameraScanPage> {
+  static const MethodChannel _permChannel = MethodChannel('com.ledgr.erp/permissions');
+
   final MobileScannerController _controller = MobileScannerController(
+    autoStart: false,
     detectionSpeed: DetectionSpeed.noDuplicates,
     facing: CameraFacing.back,
     formats: const [BarcodeFormat.qrCode],
   );
+
   bool _handled = false;
+  bool _checkingPermission = true;
+  bool _permissionDenied = false;
+  bool _analyzingPhoto = false;
+  String? _startError;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _requestPermissionAndStartCamera();
+    });
+  }
 
   @override
   void dispose() {
     _controller.dispose();
     super.dispose();
+  }
+
+  Future<void> _requestPermissionAndStartCamera() async {
+    if (!mounted) return;
+    setState(() {
+      _checkingPermission = true;
+      _permissionDenied = false;
+      _startError = null;
+    });
+
+    bool granted = true;
+    if (Platform.isAndroid) {
+      try {
+        granted = await _permChannel.invokeMethod<bool>('requestCameraPermission') ?? false;
+      } on MissingPluginException {
+        granted = true;
+      } catch (e) {
+        if (mounted) {
+          setState(() {
+            _checkingPermission = false;
+            _startError = e.toString();
+          });
+        }
+        return;
+      }
+    }
+
+    if (!mounted) return;
+    if (!granted) {
+      setState(() {
+        _checkingPermission = false;
+        _permissionDenied = true;
+      });
+      return;
+    }
+
+    setState(() {
+      _checkingPermission = false;
+      _permissionDenied = false;
+    });
+
+    // Give the MobileScanner platform view one frame to bind its surface & LifecycleOwner
+    await Future<void>.delayed(const Duration(milliseconds: 140));
+    if (!mounted || _handled) return;
+
+    try {
+      await _controller.start();
+    } catch (e) {
+      if (mounted) {
+        setState(() => _startError = e.toString());
+      }
+    }
+  }
+
+  Future<void> _openSettings() async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _permChannel.invokeMethod<bool>('openAppSettings');
+    } catch (_) {}
+  }
+
+  Future<void> _scanFromGallery() async {
+    if (_analyzingPhoto || _handled) return;
+    setState(() => _analyzingPhoto = true);
+    try {
+      final picked = await FilePicker.platform.pickFiles(
+        type: FileType.image,
+        allowMultiple: false,
+      );
+      final path = picked?.files.single.path;
+      if (path == null || path.isEmpty || !mounted) return;
+
+      final capture = await _controller.analyzeImage(path);
+      if (!mounted) return;
+
+      if (capture != null) {
+        for (final b in capture.barcodes) {
+          final raw = b.rawValue?.trim();
+          if (raw != null && raw.isNotEmpty) {
+            _handled = true;
+            Navigator.pop(context, raw);
+            return;
+          }
+        }
+      }
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('No QR code detected in that photo. Try a clearer screenshot of the PC QR.'),
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not scan image: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _analyzingPhoto = false);
+    }
   }
 
   Future<void> _pasteFromClipboard() async {
@@ -315,8 +432,151 @@ class _QrCameraScanPageState extends State<_QrCameraScanPage> {
     Navigator.pop(context, text);
   }
 
+  Widget _buildFallbackActions({bool includeRetry = true}) {
+    return Wrap(
+      spacing: 10,
+      runSpacing: 10,
+      alignment: WrapAlignment.center,
+      children: [
+        if (includeRetry)
+          FilledButton.icon(
+            onPressed: _requestPermissionAndStartCamera,
+            icon: const Icon(Icons.refresh_rounded, size: 18),
+            label: Text(_permissionDenied ? 'Grant Permission' : 'Retry Camera'),
+          ),
+        if (_permissionDenied && Platform.isAndroid)
+          OutlinedButton.icon(
+            onPressed: _openSettings,
+            icon: const Icon(Icons.settings_rounded, size: 18),
+            label: const Text('App Settings'),
+          ),
+        OutlinedButton.icon(
+          onPressed: _analyzingPhoto ? null : _scanFromGallery,
+          icon: const Icon(Icons.photo_library_rounded, size: 18),
+          label: const Text('Scan QR from Gallery/Photo'),
+        ),
+        OutlinedButton.icon(
+          onPressed: _pasteFromClipboard,
+          icon: const Icon(Icons.content_paste_rounded, size: 18),
+          label: const Text('Paste Pairing Code'),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    Widget scannerBody;
+    if (_checkingPermission) {
+      scannerBody = const Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CircularProgressIndicator(),
+            SizedBox(height: 12),
+            Text('Checking camera permission...'),
+          ],
+        ),
+      );
+    } else if (_permissionDenied) {
+      scannerBody = Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.no_photography_rounded, size: 52, color: LedgRColors.amber),
+              const SizedBox(height: 12),
+              const Text(
+                'Camera Permission Required',
+                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Allow camera access to scan the Windows PC QR code, or pick a QR screenshot from Gallery.',
+                style: TextStyle(fontSize: 12.5, color: Colors.grey),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 18),
+              _buildFallbackActions(),
+            ],
+          ),
+        ),
+      );
+    } else if (_startError != null) {
+      scannerBody = Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.videocam_off_rounded, size: 48, color: LedgRColors.amber),
+              const SizedBox(height: 12),
+              const Text(
+                'Camera failed to initialize',
+                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 6),
+              Text(
+                _startError!,
+                style: const TextStyle(fontSize: 12, color: Colors.grey),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 18),
+              _buildFallbackActions(),
+            ],
+          ),
+        ),
+      );
+    } else {
+      scannerBody = MobileScanner(
+        controller: _controller,
+        errorBuilder: (context, error, child) {
+          final details = error.errorDetails?.message;
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.videocam_off_rounded, size: 48, color: LedgRColors.amber),
+                  const SizedBox(height: 12),
+                  Text(
+                    'Camera unavailable (${error.errorCode.name})',
+                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+                    textAlign: TextAlign.center,
+                  ),
+                  if (details != null && details.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      details,
+                      style: const TextStyle(fontSize: 12, color: Colors.grey),
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+                  const SizedBox(height: 16),
+                  _buildFallbackActions(),
+                ],
+              ),
+            ),
+          );
+        },
+        onDetect: (capture) {
+          if (_handled) return;
+          for (final b in capture.barcodes) {
+            final raw = b.rawValue;
+            if (raw != null && raw.trim().isNotEmpty) {
+              _handled = true;
+              Navigator.pop(context, raw.trim());
+              break;
+            }
+          }
+        },
+      );
+    }
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Scan LedgR Sync QR'),
@@ -324,89 +584,42 @@ class _QrCameraScanPageState extends State<_QrCameraScanPage> {
           IconButton(
             tooltip: 'Toggle Flash',
             icon: const Icon(Icons.flash_on_rounded),
-            onPressed: () => _controller.toggleTorch(),
+            onPressed: _permissionDenied ? null : () => _controller.toggleTorch(),
           ),
           IconButton(
             tooltip: 'Switch Camera',
             icon: const Icon(Icons.cameraswitch_rounded),
-            onPressed: () => _controller.switchCamera(),
+            onPressed: _permissionDenied ? null : () => _controller.switchCamera(),
           ),
         ],
       ),
       body: SafeArea(
         child: Column(
           children: [
-            Expanded(
-              child: MobileScanner(
-                controller: _controller,
-                errorBuilder: (context, error, child) {
-                  final details = error.errorDetails?.message;
-                  return Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.videocam_off_rounded, size: 48, color: Colors.orangeAccent),
-                          const SizedBox(height: 12),
-                          Text(
-                            'Camera unavailable (${error.errorCode.name})',
-                            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
-                            textAlign: TextAlign.center,
-                          ),
-                          if (details != null && details.isNotEmpty) ...[
-                            const SizedBox(height: 6),
-                            Text(
-                              details,
-                              style: const TextStyle(fontSize: 12, color: Colors.grey),
-                              textAlign: TextAlign.center,
-                            ),
-                          ],
-                          const SizedBox(height: 16),
-                          Wrap(
-                            spacing: 10,
-                            runSpacing: 10,
-                            alignment: WrapAlignment.center,
-                            children: [
-                              FilledButton.icon(
-                                onPressed: () => _controller.start(),
-                                icon: const Icon(Icons.refresh_rounded, size: 18),
-                                label: const Text('Retry Camera'),
-                              ),
-                              OutlinedButton.icon(
-                                onPressed: _pasteFromClipboard,
-                                icon: const Icon(Icons.content_paste_rounded, size: 18),
-                                label: const Text('Paste Pairing Code'),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                },
-                onDetect: (capture) {
-                  if (_handled) return;
-                  for (final b in capture.barcodes) {
-                    final raw = b.rawValue;
-                    if (raw != null && raw.trim().isNotEmpty) {
-                      _handled = true;
-                      Navigator.pop(context, raw.trim());
-                      break;
-                    }
-                  }
-                },
-              ),
-            ),
+            Expanded(child: scannerBody),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-              child: SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  onPressed: _pasteFromClipboard,
-                  icon: const Icon(Icons.content_paste_rounded, size: 18),
-                  label: const Text('Paste LEDGR-SYNC-V1 / URL from Clipboard'),
-                ),
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  FilledButton.tonalIcon(
+                    onPressed: _analyzingPhoto ? null : _scanFromGallery,
+                    icon: _analyzingPhoto
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.photo_library_rounded, size: 18),
+                    label: Text(_analyzingPhoto ? 'Scanning Photo...' : 'Scan QR from Gallery/Photo'),
+                  ),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: _pasteFromClipboard,
+                    icon: const Icon(Icons.content_paste_rounded, size: 18),
+                    label: const Text('Paste LEDGR-SYNC-V1 / URL from Clipboard'),
+                  ),
+                ],
               ),
             ),
           ],

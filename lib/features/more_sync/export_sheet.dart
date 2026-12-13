@@ -78,7 +78,7 @@ class ExportSheet extends ConsumerWidget {
             ),
             const SizedBox(height: 10),
             ListTile(
-              leading: const Icon(Icons.table_chart_rounded, color: LedgRColors.emerald),
+              leading: const Icon(Icons.table_chart_rounded, color: LedgRColors.cobalt),
               title: const Text('Master Excel Backup (.xlsx)'),
               subtitle: const Text('All ledgers, CoA, vouchers, Recycle Bin & settings'),
               onTap: () => runExport('Master Excel Backup', () async {

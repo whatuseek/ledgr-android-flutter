@@ -1,0 +1,11 @@
+# Keep MLKit Barcode Scanning, CameraX, and mobile_scanner classes intact in release builds
+-keep class com.google.mlkit.** { *; }
+-keep class com.google.android.gms.internal.mlkit_vision_barcode.** { *; }
+-keep class com.google.android.gms.internal.mlkit_vision_common.** { *; }
+-keep class com.google.android.gms.vision.** { *; }
+-keep class dev.steenbakker.mobile_scanner.** { *; }
+-keep class androidx.camera.** { *; }
+-keepclassmembers class * extends androidx.lifecycle.LifecycleObserver { *; }
+-keepclassmembers class * extends androidx.lifecycle.ViewModel { *; }
+-dontwarn com.google.mlkit.**
+-dontwarn androidx.camera.**

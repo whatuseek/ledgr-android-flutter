@@ -6,11 +6,13 @@ import '../../core/time/world_time.dart';
 class LiveSolarClockCard extends StatelessWidget {
   final LocalSolarState solar;
   final List<WorldCapitalClock> capitals;
+  final bool crystal;
 
   const LiveSolarClockCard({
     super.key,
     required this.solar,
     required this.capitals,
+    this.crystal = false,
   });
 
   @override
@@ -25,6 +27,7 @@ class LiveSolarClockCard extends StatelessWidget {
     };
 
     return LedgRGlassCard(
+      crystal: crystal,
       padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
