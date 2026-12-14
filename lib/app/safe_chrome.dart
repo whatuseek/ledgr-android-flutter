@@ -51,6 +51,7 @@ class LedgRSafeTopBar extends StatelessWidget {
   final String? subtitle;
   final SyncStatusPhase syncPhase;
   final int pendingQueueCount;
+  final VoidCallback? onMenuTap;
   final VoidCallback? onSyncTap;
   final VoidCallback? onThemeTap;
   final VoidCallback? onLockTap;
@@ -62,6 +63,7 @@ class LedgRSafeTopBar extends StatelessWidget {
     this.subtitle,
     required this.syncPhase,
     required this.pendingQueueCount,
+    this.onMenuTap,
     this.onSyncTap,
     this.onThemeTap,
     this.onLockTap,
@@ -82,9 +84,18 @@ class LedgRSafeTopBar extends StatelessWidget {
         top: true,
         bottom: false,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           child: Row(
             children: [
+              if (onMenuTap != null) ...[
+                IconButton(
+                  tooltip: 'Open Menu',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: onMenuTap,
+                  icon: const Icon(Icons.menu_rounded, size: 22),
+                ),
+                const SizedBox(width: 2),
+              ],
               Container(
                 width: 34,
                 height: 34,
@@ -272,11 +283,6 @@ class LedgRSafeBottomNavBar extends StatelessWidget {
         label: 'Books',
       ),
       (
-        icon: Icons.add_circle_outline_rounded,
-        activeIcon: Icons.add_circle_rounded,
-        label: '+ Entry',
-      ),
-      (
         icon: Icons.cloud_sync_outlined,
         activeIcon: Icons.cloud_sync_rounded,
         label: 'Sync & Tools',
@@ -299,12 +305,11 @@ class LedgRSafeBottomNavBar extends StatelessWidget {
         top: false,
         bottom: true,
         child: SizedBox(
-          height: 64,
+          height: 62,
           child: Row(
             children: List.generate(items.length, (idx) {
               final item = items[idx];
               final selected = currentIndex == idx;
-              final isEntry = idx == 2;
               return Expanded(
                 child: InkWell(
                   onTap: () => onSelect(idx),
@@ -314,26 +319,22 @@ class LedgRSafeBottomNavBar extends StatelessWidget {
                       AnimatedContainer(
                         duration: const Duration(milliseconds: 160),
                         padding: EdgeInsets.symmetric(
-                          horizontal: isEntry || selected ? 14 : 8,
+                          horizontal: selected ? 16 : 10,
                           vertical: 4,
                         ),
                         decoration: BoxDecoration(
-                          color: isEntry
-                              ? (selected ? active : active.withValues(alpha: 0.14))
-                              : (selected
-                                  ? active.withValues(alpha: isDark ? 0.22 : 0.13)
-                                  : Colors.transparent),
+                          color: selected
+                              ? active.withValues(alpha: isDark ? 0.22 : 0.13)
+                              : Colors.transparent,
                           borderRadius: BorderRadius.circular(18),
-                          border: selected && !isEntry
+                          border: selected
                               ? Border.all(color: active.withValues(alpha: 0.35))
                               : null,
                         ),
                         child: Icon(
                           selected ? item.activeIcon : item.icon,
                           size: 21,
-                          color: isEntry
-                              ? (selected ? Colors.white : active)
-                              : (selected ? active : inactive),
+                          color: selected ? active : inactive,
                         ),
                       ),
                       const SizedBox(height: 2),
@@ -343,7 +344,7 @@ class LedgRSafeBottomNavBar extends StatelessWidget {
                         softWrap: false,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 10.5,
+                          fontSize: 11,
                           fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
                           color: selected ? active : inactive,
                         ),

@@ -70,10 +70,11 @@ class _CloudSyncSheetState extends ConsumerState<CloudSyncSheet> {
             .read(erpControllerProvider.notifier)
             .applyScannedPairingQr(pasteCtrl.text);
         if (decoded != null && mounted) {
+          final syncMsg = ref.read(erpControllerProvider).lastSyncMessage;
           setState(() {
             _urlCtrl.text = decoded.webAppUrl;
             _keyCtrl.text = decoded.secretKey ?? '';
-            _statusMsg = 'Paired via QR payload! Ready to sync.';
+            _statusMsg = syncMsg ?? 'Paired & pulled from Drive Central Vault!';
           });
         } else if (mounted) {
           setState(() => _statusMsg = 'Invalid LedgR QR or Apps Script URL.');
@@ -87,17 +88,17 @@ class _CloudSyncSheetState extends ConsumerState<CloudSyncSheet> {
       MaterialPageRoute(builder: (_) => const _QrCameraScanPage()),
     );
     if (scanned == null || !mounted) return;
+    setState(() => _statusMsg = 'Pairing & pulling Drive Central Vault...');
     final decoded =
         await ref.read(erpControllerProvider.notifier).applyScannedPairingQr(scanned);
     if (!mounted) return;
     if (decoded != null) {
+      final syncMsg = ref.read(erpControllerProvider).lastSyncMessage;
       setState(() {
         _urlCtrl.text = decoded.webAppUrl;
         _keyCtrl.text = decoded.secretKey ?? '';
-        _statusMsg = 'Paired from QR! Pulling/syncing cleanly...';
+        _statusMsg = syncMsg ?? 'Paired & synced from Drive Central Vault!';
       });
-      final outcome = await ref.read(erpControllerProvider.notifier).syncNowManual();
-      if (mounted) setState(() => _statusMsg = outcome.message);
     } else {
       setState(() => _statusMsg = 'Scanned code is not a valid LedgR Cloud Bridge QR.');
     }

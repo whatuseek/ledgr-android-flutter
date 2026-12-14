@@ -234,7 +234,7 @@ class _HubTabState extends ConsumerState<HubTab> {
               sliver: SliverGrid(
                 gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
                   maxCrossAxisExtent: 420,
-                  mainAxisExtent: 158,
+                  mainAxisExtent: 174,
                   crossAxisSpacing: 12,
                   mainAxisSpacing: 12,
                 ),
@@ -292,18 +292,22 @@ class _HubTabState extends ConsumerState<HubTab> {
               children: [
                 Row(
                   children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: LedgRColors.cobalt.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        '#${ledger.index} · ${ledger.id}',
-                        style: const TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w800,
-                          color: LedgRColors.cobalt,
+                    Flexible(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: LedgRColors.cobalt.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          '#${ledger.index} · ${ledger.id}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            color: LedgRColors.cobalt,
+                          ),
                         ),
                       ),
                     ),
@@ -339,32 +343,39 @@ class _HubTabState extends ConsumerState<HubTab> {
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 11),
                   ),
                 const SizedBox(height: 6),
-                Row(
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 3,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  alignment: WrapAlignment.spaceBetween,
                   children: [
-                    Text.rich(
-                      TextSpan(
-                        style: LedgRTheme.monoStyle(
-                          context,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w800,
-                          color: neutralColor,
-                        ),
-                        children: [
-                          TextSpan(
-                            text:
-                                '${AccountingEngine.formatCurrency(summary.closingBalance.abs(), ledger.baseCurrency)} ',
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text.rich(
+                        TextSpan(
+                          style: LedgRTheme.monoStyle(
+                            context,
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w800,
+                            color: neutralColor,
                           ),
-                          TextSpan(
-                            text: summary.closingSide.name,
-                            style: TextStyle(
-                              color: sideColor,
-                              fontWeight: FontWeight.w800,
+                          children: [
+                            TextSpan(
+                              text:
+                                  '${AccountingEngine.formatCurrency(summary.closingBalance.abs(), ledger.baseCurrency)} ',
                             ),
-                          ),
-                        ],
+                            TextSpan(
+                              text: summary.closingSide.name,
+                              style: TextStyle(
+                                color: sideColor,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                    const Spacer(),
                     Text(
                       '${summary.accountCount} accts · ${summary.entryCount} entries',
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 11),

@@ -22,6 +22,9 @@ class StatementView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isWide = MediaQuery.sizeOf(context).width >= 768;
+    final serialByVoucherId = <String, int>{
+      for (var i = 0; i < statement.rows.length; i++) statement.rows[i].voucher.id: i + 1,
+    };
     final rows = sortOrder == 'desc' ? statement.rows.reversed.toList() : statement.rows;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final drColor = isDark ? LedgRColors.crimsonDark : LedgRColors.crimson;
@@ -41,6 +44,7 @@ class StatementView extends StatelessWidget {
               dataRowMinHeight: 42,
               dataRowMaxHeight: 52,
               columns: [
+                const DataColumn(label: Text('S.No')),
                 DataColumn(
                   label: InkWell(
                     onTap: onToggleSort,
@@ -71,10 +75,22 @@ class StatementView extends StatelessWidget {
                 if (sortOrder == 'asc') _bfDesktopRow(context, drColor, crColor, neutralBalColor),
                 ...rows.map((r) {
                   final v = r.voucher;
+                  final serialNo = serialByVoucherId[v.id] ?? 0;
                   final sideColor = r.runningSide == BalanceSide.Dr ? drColor : crColor;
                   return DataRow(
                     onSelectChanged: (_) => onTapVoucher(v),
                     cells: [
+                      DataCell(
+                        Text(
+                          '#$serialNo',
+                          style: LedgRTheme.monoStyle(
+                            context,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                            color: LedgRColors.cobalt,
+                          ),
+                        ),
+                      ),
                       DataCell(Text(v.date, style: LedgRTheme.monoStyle(context, fontSize: 12))),
                       DataCell(
                         Row(
@@ -205,7 +221,9 @@ class StatementView extends StatelessWidget {
             ),
             ...entry.value.map((r) {
               final v = r.voucher;
+              final serialNo = serialByVoucherId[v.id] ?? 0;
               final isDr = v.baseDebit > 0;
+              final isReversed = v.status == VoucherStatus.Reversed;
               final amtColor = isDr ? drColor : crColor;
               final runColor = r.runningSide == BalanceSide.Dr ? drColor : crColor;
 
@@ -218,40 +236,95 @@ class StatementView extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: LedgRColors.cobalt.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Text(
-                              v.voucherNo,
-                              style: LedgRTheme.monoStyle(
-                                context,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w800,
-                                color: LedgRColors.cobalt,
-                              ),
+                          Expanded(
+                            child: Wrap(
+                              spacing: 6,
+                              runSpacing: 4,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: (isDark ? Colors.white : Colors.black)
+                                        .withValues(alpha: 0.08),
+                                    borderRadius: BorderRadius.circular(5),
+                                  ),
+                                  child: Text(
+                                    '#$serialNo',
+                                    style: LedgRTheme.monoStyle(
+                                      context,
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: LedgRColors.cobalt.withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: Text(
+                                    v.voucherNo,
+                                    style: LedgRTheme.monoStyle(
+                                      context,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w800,
+                                      color: LedgRColors.cobalt,
+                                    ).copyWith(
+                                      decoration: isReversed ? TextDecoration.lineThrough : null,
+                                    ),
+                                  ),
+                                ),
+                                Text(
+                                  '${v.date} · ${v.type.name}',
+                                  style: Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 11),
+                                ),
+                                if (v.status != VoucherStatus.Active) _StatusBadge(status: v.status),
+                              ],
                             ),
                           ),
-                          const SizedBox(width: 6),
-                          Text(
-                            '${v.date} · ${v.type.name}',
-                            style: Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 11),
-                          ),
-                          if (v.status != VoucherStatus.Active) ...[
-                            const SizedBox(width: 6),
-                            _StatusBadge(status: v.status),
-                          ],
-                          const Spacer(),
-                          Text(
-                            '${AccountingEngine.formatCurrency(isDr ? v.baseDebit : v.baseCredit, baseCurrency)} ${isDr ? "Dr" : "Cr"}',
-                            style: LedgRTheme.monoStyle(
-                              context,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w800,
-                              color: amtColor,
+                          const SizedBox(width: 8),
+                          Flexible(
+                            flex: 0,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                                  decoration: BoxDecoration(
+                                    color: amtColor.withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(5),
+                                  ),
+                                  child: Text(
+                                    isDr ? 'Dr' : 'Cr',
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w800,
+                                      color: amtColor,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 5),
+                                Text(
+                                  AccountingEngine.formatCurrency(
+                                    isDr ? v.baseDebit : v.baseCredit,
+                                    baseCurrency,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: LedgRTheme.monoStyle(
+                                    context,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w800,
+                                    color: amtColor,
+                                  ).copyWith(
+                                    decoration: isReversed ? TextDecoration.lineThrough : null,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ],
@@ -264,20 +337,55 @@ class StatementView extends StatelessWidget {
                               '${r.accountCode} · ${r.accountName}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                decoration: isReversed ? TextDecoration.lineThrough : null,
+                              ),
                             ),
                           ),
                           const SizedBox(width: 8),
-                          _SignedBalanceText(
-                            prefix: 'Bal ',
-                            signedValue: r.runningBalance,
-                            currency: baseCurrency,
-                            neutralColor: neutralBalColor,
-                            sideColor: runColor,
-                            fontSize: 11,
+                          Flexible(
+                            flex: 0,
+                            child: _SignedBalanceText(
+                              prefix: 'Bal ',
+                              signedValue: r.runningBalance,
+                              currency: baseCurrency,
+                              neutralColor: neutralBalColor,
+                              sideColor: runColor,
+                              fontSize: 11,
+                            ),
                           ),
                         ],
                       ),
+                      if (v.status == VoucherStatus.Reversed) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          (v.reversedByVoucherNo ?? '').isNotEmpty
+                              ? 'Reversed by ${v.reversedByVoucherNo}'
+                              : 'Reversed voucher',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: isDark ? LedgRColors.amberDark : LedgRColors.amber,
+                          ),
+                        ),
+                      ] else if (v.status == VoucherStatus.Reversal &&
+                          (v.reversalOfVoucherNo ?? '').isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          'SAP FB08 Reversal of ${v.reversalOfVoucherNo}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: LedgRColors.cobalt,
+                          ),
+                        ),
+                      ],
                       if (v.narration.isNotEmpty || v.currency != baseCurrency) ...[
                         const SizedBox(height: 3),
                         Row(
@@ -290,11 +398,18 @@ class StatementView extends StatelessWidget {
                                 style: Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 11),
                               ),
                             ),
-                            if (v.currency != baseCurrency)
-                              Text(
-                                '${v.currency.name} ${AccountingEngine.formatNumber(isDr ? v.debit : v.credit)} @ ${v.exchangeRate}',
-                                style: LedgRTheme.monoStyle(context, fontSize: 10),
+                            if (v.currency != baseCurrency) ...[
+                              const SizedBox(width: 8),
+                              Flexible(
+                                flex: 0,
+                                child: Text(
+                                  '${v.currency.name} ${AccountingEngine.formatNumber(isDr ? v.debit : v.credit)} @ ${v.exchangeRate}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: LedgRTheme.monoStyle(context, fontSize: 10),
+                                ),
                               ),
+                            ],
                           ],
                         ),
                       ],
@@ -317,6 +432,7 @@ class StatementView extends StatelessWidget {
     final balColor = statement.openingSide == BalanceSide.Dr ? drColor : crColor;
     return DataRow(
       cells: [
+        const DataCell(Text('—')),
         const DataCell(Text('B/F', style: TextStyle(fontWeight: FontWeight.w800))),
         const DataCell(Text('—')),
         const DataCell(Text('Opening')),
@@ -362,6 +478,8 @@ class _SignedBalanceText extends StatelessWidget {
     final side = rounded >= 0 ? 'Dr' : 'Cr';
     final amountText = AccountingEngine.formatCurrency(rounded.abs(), currency);
     return Text.rich(
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
       TextSpan(
         style: LedgRTheme.monoStyle(
           context,

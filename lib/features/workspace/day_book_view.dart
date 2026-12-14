@@ -77,7 +77,9 @@ class DayBookView extends StatelessWidget {
             child: Center(child: Text('No entries recorded in Day Book for this scope.')),
           )
         else
-          ...summary.rows.map((r) {
+          ...List.generate(summary.rows.length, (idx) {
+            final r = summary.rows[idx];
+            final serialNo = summary.rows.length - idx;
             final v = r.voucher;
             final isDebit = v.baseDebit >= v.baseCredit;
             return Padding(
@@ -92,7 +94,7 @@ class DayBookView extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            '${v.voucherNo} · ${v.date} · ${v.type.name}',
+                            '#$serialNo · ${v.voucherNo} · ${v.date} · ${v.type.name}',
                             style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
                           ),
                           const SizedBox(height: 2),

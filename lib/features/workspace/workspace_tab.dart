@@ -122,12 +122,20 @@ class WorkspaceTab extends ConsumerWidget {
                 onPressed: openFilters,
                 icon: const Icon(Icons.filter_list_rounded),
               ),
-              const SizedBox(width: 4),
-              IconButton.filledTonal(
-                tooltip: 'Export Excel / PDF / CSV',
-                onPressed: onOpenExportSheet,
-                icon: const Icon(Icons.download_rounded),
-              ),
+              if (!isWide && appState.isAdmin) ...[
+                const SizedBox(width: 6),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: LedgRColors.cobalt,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    minimumSize: const Size(0, 40),
+                  ),
+                  onPressed: onOpenQuickEntryTab,
+                  icon: const Icon(Icons.add_rounded, size: 18),
+                  label: const Text('+ Entry', style: TextStyle(fontWeight: FontWeight.w700)),
+                ),
+              ],
             ],
           ),
         ),

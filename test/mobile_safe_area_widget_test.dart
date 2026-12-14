@@ -59,34 +59,38 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Verify 4 bottom tabs are rendered without overflow
+    // Verify 3 clean bottom tabs are rendered without overflow
     expect(find.text('Ledgers'), findsOneWidget);
     expect(find.text('Books'), findsOneWidget);
-    expect(find.text('+ Entry'), findsOneWidget);
     expect(find.text('Sync & Tools'), findsOneWidget);
 
-    // Switch to Quick Entry tab with active 300px keyboard inset
+    // Switch to Books tab, tap + Entry action inside Books with active 300px keyboard inset
+    await tester.tap(find.text('Books'));
+    await tester.pumpAndSettle();
+    expect(find.text('+ Entry'), findsOneWidget);
     await tester.tap(find.text('+ Entry'));
     await tester.pumpAndSettle();
     expect(find.text('Save Voucher (0ms Offline + Sync)'), findsOneWidget);
 
-    // Switch to Books tab and Sync & Tools tab
-    await tester.tap(find.text('Books'));
+    // Pop Quick Entry route back to Books
+    await Navigator.of(tester.element(find.text('Save Voucher (0ms Offline + Sync)'))).maybePop();
     await tester.pumpAndSettle();
+
+    // Switch to Sync & Tools tab
     await tester.tap(find.text('Sync & Tools'));
     await tester.pumpAndSettle();
     expect(find.text('Export Center (Excel / PDF / CSV / JSON)'), findsOneWidget);
 
-    // Verify Android Back (PopScope) returns from non-Hub tab to Tab 0 (Ledgers) first
+    // Verify Android Back (PopScope) returns from non-Ledgers tab to Tab 0 (Ledgers) first
     await Navigator.of(tester.element(find.byType(ResponsiveShell))).maybePop();
     await tester.pumpAndSettle();
     expect(find.text('Ledger Hub'), findsOneWidget);
 
-    // Pressing Back on Tab 0 shows confirmation dialog to lock & return to login
+    // Pressing Back on Ledgers shows confirmation dialog to log out to Lock Screen
     await Navigator.of(tester.element(find.byType(ResponsiveShell))).maybePop();
     await tester.pumpAndSettle();
-    expect(find.text('Return to Login?'), findsOneWidget);
-    await tester.tap(find.text('Stay'));
+    expect(find.text('Log out to Lock Screen?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
 
     await tester.pumpWidget(const SizedBox.shrink());

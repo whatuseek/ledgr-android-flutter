@@ -121,6 +121,7 @@ class ErpController extends StateNotifier<ErpAppState>
   String? _lastKnownVaultUpdatedAt;
   bool _syncInFlight = false;
   bool _syncRequestedWhileBusy = false;
+  Completer<void>? _syncCompleter;
 
   ErpController(this._database)
       : super(
@@ -216,7 +217,7 @@ class ErpController extends StateNotifier<ErpAppState>
         if (res.vaultUpdatedAt != null) {
           _lastKnownVaultUpdatedAt = res.vaultUpdatedAt;
         }
-        await drainSyncQueue();
+        await drainSyncQueue(pullVault: vaultChanged);
       }
     } finally {
       _pingInFlight = false;
@@ -1101,17 +1102,22 @@ class ErpController extends StateNotifier<ErpAppState>
     bool autoShred = true,
   }) async {
     final prev = state.db.settings.gmailSync;
+    final cleanUrl = webAppUrl.trim();
+    final urlChanged = (prev?.webAppUrl.trim() ?? '') != cleanUrl;
+    if (urlChanged) {
+      _lastKnownVaultUpdatedAt = null;
+    }
     final defaultRole = Platform.isAndroid ? SyncDeviceRole.android : SyncDeviceRole.desktop;
     final cfg = GmailSyncConfig(
       enabled: enabled,
-      webAppUrl: webAppUrl.trim(),
+      webAppUrl: cleanUrl,
       secretKey: secretKey.trim(),
-      deviceRole: prev?.deviceRole ?? defaultRole,
+      deviceRole: defaultRole,
       deviceId: prev?.deviceId ?? 'dev-${_uuid.v4().substring(0, 8)}',
       autoSync: autoSync,
       autoShred: autoShred,
-      lastSyncedAt: prev?.lastSyncedAt,
-      lastSyncSummary: prev?.lastSyncSummary,
+      lastSyncedAt: urlChanged ? null : prev?.lastSyncedAt,
+      lastSyncSummary: urlChanged ? null : prev?.lastSyncSummary,
     );
     final nextDb = state.db.copyWith(
       settings: state.db.settings.copyWith(gmailSync: cfg),
@@ -1129,6 +1135,7 @@ class ErpController extends StateNotifier<ErpAppState>
       secretKey: decoded.secretKey ?? '',
       enabled: true,
     );
+    await syncNowManual(pullVaultOnly: true);
     return decoded;
   }
 
@@ -1246,15 +1253,21 @@ class ErpController extends StateNotifier<ErpAppState>
     return res;
   }
 
-  Future<void> drainSyncQueue() async {
+  Future<void> drainSyncQueue({bool pullVault = false}) async {
     if (_syncInFlight) {
       _syncRequestedWhileBusy = true;
+      await _syncCompleter?.future;
       return;
     }
-    final cfg = state.db.settings.gmailSync;
-    if (cfg == null || !cfg.enabled || cfg.webAppUrl.trim().isEmpty) return;
+    final rawCfg = state.db.settings.gmailSync;
+    if (rawCfg == null || !rawCfg.enabled || rawCfg.webAppUrl.trim().isEmpty) return;
+    final expectedRole = Platform.isAndroid ? SyncDeviceRole.android : SyncDeviceRole.desktop;
+    final cfg = rawCfg.deviceRole == expectedRole
+        ? rawCfg
+        : rawCfg.copyWith(deviceRole: expectedRole);
 
     _syncInFlight = true;
+    _syncCompleter = Completer<void>();
     state = state.copyWith(syncPhase: SyncStatusPhase.syncing);
 
     try {
@@ -1265,17 +1278,59 @@ class ErpController extends StateNotifier<ErpAppState>
           await _database.markQueueItemSyncing(queueItems.first.queueId);
         }
 
-        final outcome = await CloudBridgeClient.syncTwoWay(
-          config: cfg,
-          localDb: state.db,
-          canPush: state.isAdmin || queueItems.isNotEmpty,
-          pullOnly: !state.isAdmin && queueItems.isEmpty,
-        );
+        var workingDb = state.db;
+        var workingCfg = cfg;
+        var pulledVaultFirst = false;
+
+        // First-time sync safety: always pull Central Vault BEFORE pushing starter seed data.
+        if ((workingCfg.lastSyncedAt ?? '').trim().isEmpty) {
+          final vaultRes = await CloudBridgeClient.pullCentralVault(
+            config: workingCfg,
+            localDb: workingDb,
+          );
+          if (vaultRes.ok && vaultRes.mergedState != null) {
+            workingDb = vaultRes.mergedState!;
+            workingCfg = workingCfg.copyWith(
+              lastSyncedAt: vaultRes.syncedAt,
+              lastSyncSummary: vaultRes.message,
+            );
+            _lastKnownVaultUpdatedAt = vaultRes.vaultUpdatedAt ?? vaultRes.syncedAt;
+            pulledVaultFirst = true;
+          }
+        }
+
+        var outcome = (pulledVaultFirst && queueItems.isEmpty && !state.isAdmin)
+            ? CloudSyncOutcome(
+                ok: true,
+                message: workingCfg.lastSyncSummary ?? 'Restored from Drive Central Vault.',
+                syncedAt: workingCfg.lastSyncedAt ?? _nowIso(),
+                pulledEnvelope: true,
+                vaultUpdatedAt: _lastKnownVaultUpdatedAt,
+                mergedState: workingDb,
+              )
+            : await CloudBridgeClient.syncTwoWay(
+                config: workingCfg,
+                localDb: workingDb,
+                canPush: state.isAdmin || queueItems.isNotEmpty,
+                pullOnly: !state.isAdmin && queueItems.isEmpty,
+              );
+
+        // If ping detected a newer Central Vault timestamp and syncTwoWay didn't receive a peer envelope,
+        // pull Central Vault directly so Desktop -> Android updates never get missed.
+        if (outcome.ok && pullVault && !outcome.pulledEnvelope) {
+          final vaultRes = await CloudBridgeClient.pullCentralVault(
+            config: workingCfg,
+            localDb: outcome.mergedState ?? workingDb,
+          );
+          if (vaultRes.ok && vaultRes.mergedState != null) {
+            outcome = vaultRes;
+          }
+        }
 
         if (outcome.ok) {
           await _database.clearAllQueueItems();
-          final merged = outcome.mergedState ?? state.db;
-          final updatedCfg = cfg.copyWith(
+          final merged = outcome.mergedState ?? workingDb;
+          final updatedCfg = workingCfg.copyWith(
             lastSyncedAt: outcome.syncedAt,
             lastSyncSummary: outcome.message,
           );
@@ -1311,63 +1366,107 @@ class ErpController extends StateNotifier<ErpAppState>
       } while (_syncRequestedWhileBusy);
     } finally {
       _syncInFlight = false;
+      final c = _syncCompleter;
+      _syncCompleter = null;
+      if (c != null && !c.isCompleted) c.complete();
     }
   }
 
   Future<CloudSyncOutcome> syncNowManual({bool pullVaultOnly = false}) async {
-    final cfg = state.db.settings.gmailSync;
-    if (cfg == null || cfg.webAppUrl.trim().isEmpty) {
+    while (_syncInFlight && _syncCompleter != null) {
+      await _syncCompleter!.future;
+    }
+
+    final rawCfg = state.db.settings.gmailSync;
+    if (rawCfg == null || rawCfg.webAppUrl.trim().isEmpty) {
       return CloudSyncOutcome(
         ok: false,
         message: 'Configure or scan Cloud Bridge QR first.',
         syncedAt: _nowIso(),
       );
     }
-    state = state.copyWith(syncPhase: SyncStatusPhase.syncing);
-    final outcome = pullVaultOnly
-        ? await CloudBridgeClient.pullCentralVault(config: cfg, localDb: state.db)
-        : await CloudBridgeClient.syncTwoWay(
-            config: cfg,
-            localDb: state.db,
-            canPush: state.isAdmin,
-            pullOnly: !state.isAdmin,
-          );
+    final expectedRole = Platform.isAndroid ? SyncDeviceRole.android : SyncDeviceRole.desktop;
+    final cfg = rawCfg.deviceRole == expectedRole
+        ? rawCfg
+        : rawCfg.copyWith(deviceRole: expectedRole);
 
-    if (outcome.ok) {
-      await _database.clearAllQueueItems();
-      final merged = outcome.mergedState ?? state.db;
-      final updatedCfg = cfg.copyWith(
-        enabled: true,
-        lastSyncedAt: outcome.syncedAt,
-        lastSyncSummary: outcome.message,
-      );
-      _lastKnownVaultUpdatedAt = outcome.vaultUpdatedAt ?? outcome.syncedAt;
-      final nextDb = merged.copyWith(
-        settings: merged.settings.copyWith(gmailSync: updatedCfg),
-      );
-      await _database.replaceFullState(nextDb);
-      _ensureForegroundSyncTimer();
-      final activeExists = nextDb.ledgers.any((l) => l.id == state.activeLedgerId);
-      state = state.copyWith(
-        db: nextDb,
-        activeLedgerId: activeExists
-            ? state.activeLedgerId
-            : (nextDb.ledgers.isNotEmpty ? nextDb.ledgers.first.id : 'LED-01'),
-        pendingQueueCount: 0,
-        syncPhase: SyncStatusPhase.synced,
-        lastSyncMessage: outcome.message,
-        preLoginPendingFromPeer: false,
-        duplicateGroups: outcome.duplicateGroups,
-      );
-    } else {
-      final remaining = await _database.getPendingQueueCount();
-      state = state.copyWith(
-        pendingQueueCount: remaining,
-        syncPhase: SyncStatusPhase.offlineRetry,
-        lastSyncMessage: outcome.message,
-      );
+    _syncInFlight = true;
+    _syncCompleter = Completer<void>();
+    state = state.copyWith(syncPhase: SyncStatusPhase.syncing);
+    try {
+      var workingDb = state.db;
+      var workingCfg = cfg;
+      CloudSyncOutcome? initialVaultOutcome;
+
+      if (!pullVaultOnly && (workingCfg.lastSyncedAt ?? '').trim().isEmpty) {
+        final vaultRes = await CloudBridgeClient.pullCentralVault(
+          config: workingCfg,
+          localDb: workingDb,
+        );
+        if (vaultRes.ok && vaultRes.mergedState != null) {
+          workingDb = vaultRes.mergedState!;
+          workingCfg = workingCfg.copyWith(
+            enabled: true,
+            lastSyncedAt: vaultRes.syncedAt,
+            lastSyncSummary: vaultRes.message,
+          );
+          _lastKnownVaultUpdatedAt = vaultRes.vaultUpdatedAt ?? vaultRes.syncedAt;
+          initialVaultOutcome = vaultRes;
+        }
+      }
+
+      final outcome = pullVaultOnly
+          ? await CloudBridgeClient.pullCentralVault(config: workingCfg, localDb: workingDb)
+          : await CloudBridgeClient.syncTwoWay(
+              config: workingCfg,
+              localDb: workingDb,
+              canPush: state.isAdmin,
+              pullOnly: !state.isAdmin,
+            );
+
+      if (outcome.ok) {
+        await _database.clearAllQueueItems();
+        final merged = outcome.mergedState ?? workingDb;
+        final updatedCfg = workingCfg.copyWith(
+          enabled: true,
+          lastSyncedAt: outcome.syncedAt,
+          lastSyncSummary: initialVaultOutcome != null && !outcome.pulledEnvelope
+              ? initialVaultOutcome.message
+              : outcome.message,
+        );
+        _lastKnownVaultUpdatedAt = outcome.vaultUpdatedAt ?? outcome.syncedAt;
+        final nextDb = merged.copyWith(
+          settings: merged.settings.copyWith(gmailSync: updatedCfg),
+        );
+        await _database.replaceFullState(nextDb);
+        _ensureForegroundSyncTimer();
+        final activeExists = nextDb.ledgers.any((l) => l.id == state.activeLedgerId);
+        state = state.copyWith(
+          db: nextDb,
+          activeLedgerId: activeExists
+              ? state.activeLedgerId
+              : (nextDb.ledgers.isNotEmpty ? nextDb.ledgers.first.id : 'LED-01'),
+          pendingQueueCount: 0,
+          syncPhase: SyncStatusPhase.synced,
+          lastSyncMessage: updatedCfg.lastSyncSummary,
+          preLoginPendingFromPeer: false,
+          duplicateGroups: outcome.duplicateGroups,
+        );
+      } else {
+        final remaining = await _database.getPendingQueueCount();
+        state = state.copyWith(
+          pendingQueueCount: remaining,
+          syncPhase: SyncStatusPhase.offlineRetry,
+          lastSyncMessage: outcome.message,
+        );
+      }
+      return outcome;
+    } finally {
+      _syncInFlight = false;
+      final c = _syncCompleter;
+      _syncCompleter = null;
+      if (c != null && !c.isCompleted) c.complete();
     }
-    return outcome;
   }
 
   void dismissDuplicateGroups() {
