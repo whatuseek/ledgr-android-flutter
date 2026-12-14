@@ -266,9 +266,10 @@ class _HubTabState extends ConsumerState<HubTab> {
     );
     final isSelected = appState.activeLedgerId == ledger.id;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final balColor = summary.closingSide == BalanceSide.Dr
-        ? (isDark ? LedgRColors.emeraldDark : LedgRColors.emerald)
-        : (isDark ? LedgRColors.crimsonDark : LedgRColors.crimson);
+    final neutralColor = isDark ? LedgRColors.darkText : LedgRColors.lightText;
+    final sideColor = summary.closingSide == BalanceSide.Dr
+        ? (isDark ? LedgRColors.crimsonDark : LedgRColors.crimson)
+        : (isDark ? LedgRColors.emeraldDark : LedgRColors.emerald);
 
     return LedgRGlassCard(
       borderColor: isSelected ? LedgRColors.cobalt : null,
@@ -340,16 +341,27 @@ class _HubTabState extends ConsumerState<HubTab> {
                 const SizedBox(height: 6),
                 Row(
                   children: [
-                    Text(
-                      AccountingEngine.formatSignedBalance(
-                        summary.closingBalance,
-                        ledger.baseCurrency,
-                      ),
-                      style: LedgRTheme.monoStyle(
-                        context,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w800,
-                        color: balColor,
+                    Text.rich(
+                      TextSpan(
+                        style: LedgRTheme.monoStyle(
+                          context,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                          color: neutralColor,
+                        ),
+                        children: [
+                          TextSpan(
+                            text:
+                                '${AccountingEngine.formatCurrency(summary.closingBalance.abs(), ledger.baseCurrency)} ',
+                          ),
+                          TextSpan(
+                            text: summary.closingSide.name,
+                            style: TextStyle(
+                              color: sideColor,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                     const Spacer(),

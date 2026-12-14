@@ -80,121 +80,105 @@ class WorkspaceTab extends ConsumerWidget {
         appState.filters.toDate.isNotEmpty ||
         appState.filters.search.isNotEmpty;
 
-    return Stack(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Toolbar: Ledger Dropdown + Filters + Export
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: DropdownButtonFormField<String>(
-                      value: ledger.id,
-                      isDense: true,
-                      isExpanded: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Active Ledger',
-                        contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                      ),
-                      items: appState.db.ledgers
-                          .map(
-                            (l) => DropdownMenuItem(
-                              value: l.id,
-                              child: Text('${l.id} · ${l.name}', overflow: TextOverflow.ellipsis),
-                            ),
-                          )
-                          .toList(),
-                      onChanged: (id) {
-                        if (id != null) controller.selectLedger(id);
-                      },
-                    ),
+        // Toolbar: Ledger Dropdown + Filters + Export
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
+          child: Row(
+            children: [
+              Expanded(
+                child: DropdownButtonFormField<String>(
+                  value: ledger.id,
+                  isDense: true,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Active Ledger',
+                    contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                   ),
-                  const SizedBox(width: 8),
-                  IconButton.filledTonal(
-                    tooltip: 'Filter & Period',
-                    style: hasActiveFilters
-                        ? IconButton.styleFrom(
-                            backgroundColor: LedgRColors.cobalt.withValues(alpha: 0.18),
-                            foregroundColor: LedgRColors.cobalt,
-                          )
-                        : null,
-                    onPressed: openFilters,
-                    icon: const Icon(Icons.filter_list_rounded),
-                  ),
-                  const SizedBox(width: 4),
-                  IconButton.filledTonal(
-                    tooltip: 'Export Excel / PDF / CSV',
-                    onPressed: onOpenExportSheet,
-                    icon: const Icon(Icons.download_rounded),
-                  ),
-                ],
+                  items: appState.db.ledgers
+                      .map(
+                        (l) => DropdownMenuItem(
+                          value: l.id,
+                          child: Text('${l.id} · ${l.name}', overflow: TextOverflow.ellipsis),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (id) {
+                    if (id != null) controller.selectLedger(id);
+                  },
+                ),
               ),
-            ),
-
-            // 3-View Switcher (Statement | Trial Balance | Day Book)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-              child: SegmentedButton<WorkspaceView>(
-                showSelectedIcon: false,
-                segments: const [
-                  ButtonSegment(value: WorkspaceView.ledger, label: Text('Statement')),
-                  ButtonSegment(value: WorkspaceView.trialBalance, label: Text('Trial Bal')),
-                  ButtonSegment(value: WorkspaceView.dayBook, label: Text('Day Book')),
-                ],
-                selected: {appState.activeView},
-                onSelectionChanged: (s) => controller.setWorkspaceView(s.first),
+              const SizedBox(width: 8),
+              IconButton.filledTonal(
+                tooltip: 'Filter & Period',
+                style: hasActiveFilters
+                    ? IconButton.styleFrom(
+                        backgroundColor: LedgRColors.cobalt.withValues(alpha: 0.18),
+                        foregroundColor: LedgRColors.cobalt,
+                      )
+                    : null,
+                onPressed: openFilters,
+                icon: const Icon(Icons.filter_list_rounded),
               ),
-            ),
-
-            const SizedBox(height: 6),
-            VisualizerStrip(
-              statement: statement,
-              baseCurrency: appState.db.settings.baseCurrency,
-            ),
-
-            if (isWide) const QuickVoucherBar(),
-
-            const SizedBox(height: 6),
-            Expanded(
-              child: RefreshIndicator(
-                onRefresh: () => controller.syncNowManual(),
-                child: switch (appState.activeView) {
-                  WorkspaceView.ledger => StatementView(
-                      statement: statement,
-                      baseCurrency: appState.db.settings.baseCurrency,
-                      sortOrder: appState.sortOrder,
-                      onToggleSort: controller.toggleSortOrder,
-                      onTapVoucher: openVoucherEditor,
-                    ),
-                  WorkspaceView.trialBalance => TrialBalanceView(
-                      result: trialBalance,
-                      baseCurrency: appState.db.settings.baseCurrency,
-                    ),
-                  WorkspaceView.dayBook => DayBookView(
-                      summary: dayBook,
-                      baseCurrency: appState.db.settings.baseCurrency,
-                      onTapVoucher: openVoucherEditor,
-                    ),
-                },
+              const SizedBox(width: 4),
+              IconButton.filledTonal(
+                tooltip: 'Export Excel / PDF / CSV',
+                onPressed: onOpenExportSheet,
+                icon: const Icon(Icons.download_rounded),
               ),
-            ),
-          ],
-        ),
-        if (!isWide && appState.isAdmin)
-          Positioned(
-            right: 16,
-            bottom: 16,
-            child: FloatingActionButton.extended(
-              backgroundColor: LedgRColors.cobalt,
-              foregroundColor: Colors.white,
-              onPressed: onOpenQuickEntryTab,
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('Entry', style: TextStyle(fontWeight: FontWeight.w800)),
-            ),
+            ],
           ),
+        ),
+
+        // 3-View Switcher (Statement | Trial Balance | Day Book)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+          child: SegmentedButton<WorkspaceView>(
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(value: WorkspaceView.ledger, label: Text('Statement')),
+              ButtonSegment(value: WorkspaceView.trialBalance, label: Text('Trial Bal')),
+              ButtonSegment(value: WorkspaceView.dayBook, label: Text('Day Book')),
+            ],
+            selected: {appState.activeView},
+            onSelectionChanged: (s) => controller.setWorkspaceView(s.first),
+          ),
+        ),
+
+        const SizedBox(height: 6),
+        VisualizerStrip(
+          statement: statement,
+          baseCurrency: appState.db.settings.baseCurrency,
+        ),
+
+        if (isWide) const QuickVoucherBar(),
+
+        const SizedBox(height: 6),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: () => controller.syncNowManual(),
+            child: switch (appState.activeView) {
+              WorkspaceView.ledger => StatementView(
+                  statement: statement,
+                  baseCurrency: appState.db.settings.baseCurrency,
+                  sortOrder: appState.sortOrder,
+                  onToggleSort: controller.toggleSortOrder,
+                  onTapVoucher: openVoucherEditor,
+                ),
+              WorkspaceView.trialBalance => TrialBalanceView(
+                  result: trialBalance,
+                  baseCurrency: appState.db.settings.baseCurrency,
+                ),
+              WorkspaceView.dayBook => DayBookView(
+                  summary: dayBook,
+                  baseCurrency: appState.db.settings.baseCurrency,
+                  onTapVoucher: openVoucherEditor,
+                ),
+            },
+          ),
+        ),
       ],
     );
   }

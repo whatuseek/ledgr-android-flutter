@@ -19,8 +19,8 @@ class TrialBalanceView extends StatelessWidget {
       return const Center(child: Text('No accounts match current filter.'));
     }
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final drColor = isDark ? LedgRColors.emeraldDark : LedgRColors.emerald;
-    final crColor = isDark ? LedgRColors.crimsonDark : LedgRColors.crimson;
+    final drColor = isDark ? LedgRColors.crimsonDark : LedgRColors.crimson;
+    final crColor = isDark ? LedgRColors.emeraldDark : LedgRColors.emerald;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(14, 8, 14, 90),

@@ -74,7 +74,7 @@ class _ArcGaugePainter extends CustomPainter {
         drSweep,
         false,
         Paint()
-          ..color = isDark ? LedgRColors.emeraldDark : LedgRColors.emerald
+          ..color = isDark ? LedgRColors.crimsonDark : LedgRColors.crimson
           ..style = PaintingStyle.stroke
           ..strokeWidth = 5.5
           ..strokeCap = StrokeCap.round,
@@ -88,7 +88,7 @@ class _ArcGaugePainter extends CustomPainter {
         crSweep,
         false,
         Paint()
-          ..color = isDark ? LedgRColors.crimsonDark : LedgRColors.crimson
+          ..color = isDark ? LedgRColors.emeraldDark : LedgRColors.emerald
           ..style = PaintingStyle.stroke
           ..strokeWidth = 5.5
           ..strokeCap = StrokeCap.round,

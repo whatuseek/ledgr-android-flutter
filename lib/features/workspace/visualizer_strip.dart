@@ -16,9 +16,11 @@ class VisualizerStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final drColor = isDark ? LedgRColors.emeraldDark : LedgRColors.emerald;
-    final crColor = isDark ? LedgRColors.crimsonDark : LedgRColors.crimson;
-    final balColor = statement.closingSide == BalanceSide.Dr ? drColor : crColor;
+    final drColor = isDark ? LedgRColors.crimsonDark : LedgRColors.crimson;
+    final crColor = isDark ? LedgRColors.emeraldDark : LedgRColors.emerald;
+    final neutralColor = isDark ? LedgRColors.darkText : LedgRColors.lightText;
+    final balSideColor = statement.closingSide == BalanceSide.Dr ? drColor : crColor;
+    final openSideColor = statement.openingSide == BalanceSide.Dr ? drColor : crColor;
 
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
@@ -27,8 +29,10 @@ class VisualizerStrip extends StatelessWidget {
         children: [
           _KpiTile(
             label: 'Closing Balance',
-            value: AccountingEngine.formatSignedBalance(statement.closingBalance, baseCurrency),
-            accent: balColor,
+            value: AccountingEngine.formatCurrency(statement.closingBalance.abs(), baseCurrency),
+            accent: neutralColor,
+            sideTag: statement.closingSide.name,
+            sideColor: balSideColor,
           ),
           const SizedBox(width: 8),
           _KpiTile(
@@ -45,8 +49,10 @@ class VisualizerStrip extends StatelessWidget {
           const SizedBox(width: 8),
           _KpiTile(
             label: 'Opening (B/F)',
-            value: AccountingEngine.formatSignedBalance(statement.openingBalance, baseCurrency),
-            accent: LedgRColors.cobalt,
+            value: AccountingEngine.formatCurrency(statement.openingBalance.abs(), baseCurrency),
+            accent: neutralColor,
+            sideTag: statement.openingSide.name,
+            sideColor: openSideColor,
           ),
           if (statement.currencyExposure.isNotEmpty) ...[
             const SizedBox(width: 8),
@@ -69,11 +75,15 @@ class _KpiTile extends StatelessWidget {
   final String label;
   final String value;
   final Color accent;
+  final String? sideTag;
+  final Color? sideColor;
 
   const _KpiTile({
     required this.label,
     required this.value,
     required this.accent,
+    this.sideTag,
+    this.sideColor,
   });
 
   @override
@@ -91,13 +101,24 @@ class _KpiTile extends StatelessWidget {
                 ),
           ),
           const SizedBox(height: 3),
-          Text(
-            value,
-            style: LedgRTheme.monoStyle(
-              context,
-              fontSize: 13,
-              fontWeight: FontWeight.w800,
-              color: accent,
+          Text.rich(
+            TextSpan(
+              style: LedgRTheme.monoStyle(
+                context,
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+                color: accent,
+              ),
+              children: [
+                TextSpan(text: value),
+                if (sideTag != null) ...[
+                  const TextSpan(text: ' '),
+                  TextSpan(
+                    text: sideTag,
+                    style: TextStyle(color: sideColor ?? accent, fontWeight: FontWeight.w800),
+                  ),
+                ],
+              ],
             ),
           ),
         ],

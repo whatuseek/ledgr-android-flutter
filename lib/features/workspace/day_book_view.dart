@@ -18,8 +18,8 @@ class DayBookView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final drColor = isDark ? LedgRColors.emeraldDark : LedgRColors.emerald;
-    final crColor = isDark ? LedgRColors.crimsonDark : LedgRColors.crimson;
+    final drColor = isDark ? LedgRColors.crimsonDark : LedgRColors.crimson;
+    final crColor = isDark ? LedgRColors.emeraldDark : LedgRColors.emerald;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(14, 8, 14, 90),

@@ -24,8 +24,9 @@ class StatementView extends StatelessWidget {
     final isWide = MediaQuery.sizeOf(context).width >= 768;
     final rows = sortOrder == 'desc' ? statement.rows.reversed.toList() : statement.rows;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final drColor = isDark ? LedgRColors.emeraldDark : LedgRColors.emerald;
-    final crColor = isDark ? LedgRColors.crimsonDark : LedgRColors.crimson;
+    final drColor = isDark ? LedgRColors.crimsonDark : LedgRColors.crimson;
+    final crColor = isDark ? LedgRColors.emeraldDark : LedgRColors.emerald;
+    final neutralBalColor = isDark ? LedgRColors.darkText : LedgRColors.lightText;
 
     if (isWide) {
       return SingleChildScrollView(
@@ -67,10 +68,10 @@ class StatementView extends StatelessWidget {
                 const DataColumn(label: Text('Running Bal'), numeric: true),
               ],
               rows: [
-                if (sortOrder == 'asc') _bfDesktopRow(context, drColor, crColor),
+                if (sortOrder == 'asc') _bfDesktopRow(context, drColor, crColor, neutralBalColor),
                 ...rows.map((r) {
                   final v = r.voucher;
-                  final balColor = r.runningSide == BalanceSide.Dr ? drColor : crColor;
+                  final sideColor = r.runningSide == BalanceSide.Dr ? drColor : crColor;
                   return DataRow(
                     onSelectChanged: (_) => onTapVoucher(v),
                     cells: [
@@ -109,20 +110,18 @@ class StatementView extends StatelessWidget {
                         ),
                       ),
                       DataCell(
-                        Text(
-                          AccountingEngine.formatSignedBalance(r.runningBalance, baseCurrency),
-                          style: LedgRTheme.monoStyle(
-                            context,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w800,
-                            color: balColor,
-                          ),
+                        _SignedBalanceText(
+                          signedValue: r.runningBalance,
+                          currency: baseCurrency,
+                          neutralColor: neutralBalColor,
+                          sideColor: sideColor,
+                          fontSize: 12,
                         ),
                       ),
                     ],
                   );
                 }),
-                if (sortOrder == 'desc') _bfDesktopRow(context, drColor, crColor),
+                if (sortOrder == 'desc') _bfDesktopRow(context, drColor, crColor, neutralBalColor),
               ],
             ),
           ),
@@ -155,17 +154,12 @@ class StatementView extends StatelessWidget {
                       'Brought Forward (B/F)',
                       style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700),
                     ),
-                    Text(
-                      AccountingEngine.formatSignedBalance(
-                        statement.openingBalance,
-                        baseCurrency,
-                      ),
-                      style: LedgRTheme.monoStyle(
-                        context,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w800,
-                        color: statement.openingSide == BalanceSide.Dr ? drColor : crColor,
-                      ),
+                    _SignedBalanceText(
+                      signedValue: statement.openingBalance,
+                      currency: baseCurrency,
+                      neutralColor: neutralBalColor,
+                      sideColor: statement.openingSide == BalanceSide.Dr ? drColor : crColor,
+                      fontSize: 13,
                     ),
                   ],
                 ),
@@ -252,7 +246,7 @@ class StatementView extends StatelessWidget {
                           ],
                           const Spacer(),
                           Text(
-                            '${isDr ? "+" : "-"}${AccountingEngine.formatCurrency(isDr ? v.baseDebit : v.baseCredit, baseCurrency)}',
+                            '${AccountingEngine.formatCurrency(isDr ? v.baseDebit : v.baseCredit, baseCurrency)} ${isDr ? "Dr" : "Cr"}',
                             style: LedgRTheme.monoStyle(
                               context,
                               fontSize: 13,
@@ -274,14 +268,13 @@ class StatementView extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(width: 8),
-                          Text(
-                            'Bal ${AccountingEngine.formatSignedBalance(r.runningBalance, baseCurrency)}',
-                            style: LedgRTheme.monoStyle(
-                              context,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: runColor,
-                            ),
+                          _SignedBalanceText(
+                            prefix: 'Bal ',
+                            signedValue: r.runningBalance,
+                            currency: baseCurrency,
+                            neutralColor: neutralBalColor,
+                            sideColor: runColor,
+                            fontSize: 11,
                           ),
                         ],
                       ),
@@ -315,7 +308,12 @@ class StatementView extends StatelessWidget {
     );
   }
 
-  DataRow _bfDesktopRow(BuildContext context, Color drColor, Color crColor) {
+  DataRow _bfDesktopRow(
+    BuildContext context,
+    Color drColor,
+    Color crColor,
+    Color neutralBalColor,
+  ) {
     final balColor = statement.openingSide == BalanceSide.Dr ? drColor : crColor;
     return DataRow(
       cells: [
@@ -328,17 +326,58 @@ class StatementView extends StatelessWidget {
         const DataCell(Text('—')),
         const DataCell(Text('—')),
         DataCell(
-          Text(
-            AccountingEngine.formatSignedBalance(statement.openingBalance, baseCurrency),
-            style: LedgRTheme.monoStyle(
-              context,
-              fontSize: 12,
-              fontWeight: FontWeight.w800,
-              color: balColor,
-            ),
+          _SignedBalanceText(
+            signedValue: statement.openingBalance,
+            currency: baseCurrency,
+            neutralColor: neutralBalColor,
+            sideColor: balColor,
+            fontSize: 12,
           ),
         ),
       ],
+    );
+  }
+}
+
+class _SignedBalanceText extends StatelessWidget {
+  final String? prefix;
+  final double signedValue;
+  final CurrencyCode currency;
+  final Color neutralColor;
+  final Color sideColor;
+  final double fontSize;
+
+  const _SignedBalanceText({
+    this.prefix,
+    required this.signedValue,
+    required this.currency,
+    required this.neutralColor,
+    required this.sideColor,
+    required this.fontSize,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final rounded = AccountingEngine.round2(signedValue);
+    final side = rounded >= 0 ? 'Dr' : 'Cr';
+    final amountText = AccountingEngine.formatCurrency(rounded.abs(), currency);
+    return Text.rich(
+      TextSpan(
+        style: LedgRTheme.monoStyle(
+          context,
+          fontSize: fontSize,
+          fontWeight: FontWeight.w800,
+          color: neutralColor,
+        ),
+        children: [
+          if (prefix != null) TextSpan(text: prefix),
+          TextSpan(text: '$amountText '),
+          TextSpan(
+            text: side,
+            style: TextStyle(color: sideColor, fontWeight: FontWeight.w800),
+          ),
+        ],
+      ),
     );
   }
 }
